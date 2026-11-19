@@ -1,0 +1,66 @@
+# Interim Report Section: Implementation and Lab Environment
+
+Member: Mangesh Bhattacharya. Team 7, MITS 5200G. Topic 7: SDN-based DoS/DDoS detection and mitigation.
+Status date: 19 Nov 2026.
+
+> Course rule: the final individual report must be in your own words and must not use AI tools. This file is a factual working draft of what was built, with evidence placeholders. Rewrite it yourself before submitting anything, and log the AI assistance in the AI Usage Log (entries 2 and 3).
+
+## 1. Scope of my work
+
+Detection and Mitigation Lead as named in the design document: the dos_guard Ryu application (Forwarding, Statistics, Detector, Mitigator, Logger), the Mininet topology, the lab VMs and the one-command demo runner.
+
+## 2. Lab environment
+
+| Item | Choice | Reason |
+|---|---|---|
+| VM-A | Ubuntu 22.04, Mininet 2.3.0, Open vSwitch, hping3, iperf, tcpdump | Emulation node |
+| VM-B | Ubuntu 22.04, Ryu 4.34 in a virtualenv (os-ken 3.1.1 fallback) | Remote controller on TCP 6653 |
+| VM-C | Ubuntu 20.04 | Fallback if the 22.04 stack misbehaves |
+| Network | Host-only adapter, no bridged NIC | Keeps flood traffic inside the lab |
+
+Provisioning: `vm/Vagrantfile`, `vm/provision_vm_a.sh`, `vm/provision_vm_b.sh`; manual steps in `docs/SETUP_GUIDE.md`.
+Evidence to add: `mn --version`, `ovs-vsctl --version`, `ryu-manager --version`, VM snapshot names. [TO ADD]
+
+## 3. Implementation summary
+
+- Topology: s1, h1 (client), h2 and h3 (attackers), h4 (target), 10 Mbit/s links, OpenFlow 1.3, remote controller.
+- Forwarding: MAC learning with per-source IPv4 forward flows (priority 10, idle timeout 30 s) and a table-miss rule to the controller (priority 0). ARP is only packet-out, so IP traffic always creates a per-source flow with its own counters.
+- Statistics: flow stats and port stats polled every 1 s. Packets per second per source come from counter differences between polls.
+- Detector: threshold T = max(mean + 3 sigma, 50 pps) learned over a 30 s baseline. A source is flagged after k = 3 consecutive samples above T. Protected hosts (h1, h4) are never blocked.
+- Mitigator: drop rule at priority 100 (flow-mod with an empty instruction list), hard timeout 60 s, OFPFF_SEND_FLOW_REM, followed by a barrier request to confirm installation. Expiry releases the source for re-evaluation.
+- Logger: `samples.csv` (per poll, per source) and `events.csv` (detected, drop_sent, drop_confirmed, drop_expired, port_stats).
+
+## 4. What has been verified so far (honest status)
+
+| Check | Where | Result |
+|---|---|---|
+| Detector unit tests | Linux container | 6 of 6 pass |
+| Topology file validation | Linux container | Pass |
+| End to end dual-attacker run | Linux container, userspace OVS, os-ken 3.1.1, 10 s baseline, 15 s attack | h2 and h3 detected and dropped about 2 s after onset; barrier confirmation 2.2 ms; h1 not blocked; drop rules visible in `ovs-ofctl dump-flows` |
+| Same run on team VMs | Not done | [TO DO] |
+
+Limits of the container run: userspace datapath, link shaping unavailable (tc qdisc missing), a shortened 10 s baseline. These numbers must not be reported as results. All figures in the final report must come from runs on the team VMs with the 30 s baseline.
+
+## 5. Results and analysis (to fill from the VM runs)
+
+| Scenario | Command | Detection time | Time to drop confirmed | False blocks | Client recovery |
+|---|---|---|---|---|---|
+| Baseline | `run_demo.sh baseline` | n/a | n/a | [ ] | [ ] |
+| Single attacker | `run_demo.sh single` | [ ] | [ ] | [ ] | [ ] |
+| Two attackers | `run_demo.sh dual` | [ ] | [ ] | [ ] | [ ] |
+| Mixed (iperf from h1) | `run_demo.sh mixed` | [ ] | [ ] | [ ] | [ ] |
+
+Attach: `pps.png`, `events.csv` excerpt, flow table screenshot, Wireshark capture on s1-eth4. Repeat each key run 5 times and report mean and spread.
+
+## 6. Known limitations to state honestly
+
+- Per-source packet rate cannot separate a spoofed-source flood from many real sources (test 14).
+- The hard timeout removes the rule even if the attack continues; the attacker is re-detected after about k seconds.
+- Detection granularity is bounded by the 1 s polling interval.
+- Throughput, delay and loss measurement scripts are not automated yet.
+
+## 7. Reflection prompts (answer in your own words)
+
+1. Which parameter (floor, k, timeout) most changed false blocks, and why?
+2. What did the barrier reply tell you that the flow-mod alone did not?
+3. What would you change for a spoofed-source attack?
