@@ -1,0 +1,24 @@
+# Topic 7 lab VMs. Requires Vagrant + VirtualBox (or VMware). Run: vagrant up vm-a vm-b
+# VM-A: Mininet + OVS + traffic tools (Ubuntu 22.04). VM-B: Ryu controller (Ubuntu 22.04).
+# VM-C: fallback Ubuntu 20.04 (Mininet 2.3.0, Python 3.8) for compatibility testing.
+Vagrant.configure("2") do |c|
+  c.vm.synced_folder "..", "/home/vagrant/sdn-dos-dm"
+  c.vm.define "vm-b" do |m|
+    m.vm.box = "ubuntu/jammy64"; m.vm.hostname = "ryu-ctl"
+    m.vm.network "private_network", ip: "192.168.56.11"
+    m.vm.provider("virtualbox") { |v| v.memory = 2048; v.cpus = 2; v.name = "t7-vm-b-ryu" }
+    m.vm.provision "shell", path: "provision_vm_b.sh"
+  end
+  c.vm.define "vm-a" do |m|
+    m.vm.box = "ubuntu/jammy64"; m.vm.hostname = "mininet-lab"
+    m.vm.network "private_network", ip: "192.168.56.10"
+    m.vm.provider("virtualbox") { |v| v.memory = 4096; v.cpus = 2; v.name = "t7-vm-a-mininet" }
+    m.vm.provision "shell", path: "provision_vm_a.sh"
+  end
+  c.vm.define "vm-c", autostart: false do |m|
+    m.vm.box = "ubuntu/focal64"; m.vm.hostname = "mininet-fallback"
+    m.vm.network "private_network", ip: "192.168.56.12"
+    m.vm.provider("virtualbox") { |v| v.memory = 4096; v.cpus = 2; v.name = "t7-vm-c-focal" }
+    m.vm.provision "shell", path: "provision_vm_a.sh"
+  end
+end
