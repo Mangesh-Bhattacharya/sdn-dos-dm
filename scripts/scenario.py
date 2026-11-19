@@ -17,21 +17,22 @@ OUT = os.environ.get("OUT", "results")
 
 def run(net):
     h1, h2, h3, h4 = [net.get(n) for n in ("h1", "h2", "h3", "h4")]
+    TGT = h4.IP()
     os.makedirs(OUT, exist_ok=True)
     net.pingAll()
     h4.cmd("iperf -s -u -D >/dev/null 2>&1; iperf -s -D >/dev/null 2>&1")
     h4.cmd("python3 -m http.server 80 >/dev/null 2>&1 &")
     # light legitimate traffic from h1 during the baseline window
-    h1.cmd(f"ping -i 0.2 -c {int((BASE + ATK + 25) / 0.2)} 10.0.0.4 > {OUT}/h1_ping.txt 2>&1 &")
+    h1.cmd(f"ping -i 0.2 -c {int((BASE + ATK + 25) / 0.2)} {TGT} > {OUT}/h1_ping.txt 2>&1 &")
     print(f"[{SCEN}] baseline {BASE}s")
     time.sleep(BASE)
     t_attack = time.time()
     open(f"{OUT}/attack_start.txt", "w").write(str(t_attack))
     attackers = {"single": [h2], "dual": [h2, h3], "mixed": [h2, h3]}.get(SCEN, [])
     for a in attackers:
-        a.cmd(f"timeout {ATK} hping3 -S -p 80 --flood 10.0.0.4 >/dev/null 2>&1 &")
+        a.cmd(f"timeout {ATK} hping3 -S -p 80 --flood {TGT} >/dev/null 2>&1 &")
     if SCEN == "mixed":
-        print(h1.cmd(f"iperf -c 10.0.0.4 -t {ATK} -i 5"))
+        print(h1.cmd(f"iperf -c {TGT} -t {ATK} -i 5"))
     time.sleep(ATK + 3 if SCEN != "mixed" else 3)
     print(f"[{SCEN}] attack window done, recovery 20s")
     time.sleep(20)

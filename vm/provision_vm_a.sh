@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# VM-A (and VM-C): Mininet lab node. Idempotent.
+# VM-A sdn-lab (and VM-C fallback): Mininet, OVS, traffic tools. Run provision_vm_b.sh after it to add Ryu (Vagrantfile does both).
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
@@ -8,4 +8,4 @@ apt-get install -y mininet openvswitch-switch hping3 iperf iperf3 tcpdump wiresh
 systemctl enable --now openvswitch-switch
 pip3 install --quiet pytest || true
 echo "Mininet: $(mn --version)"; echo "OVS: $(ovs-vsctl --version | head -1)"
-echo "Done. Controller IP for this VM's topology: 192.168.56.11 (VM-B). Edit topology/topic7.yaml accordingly."
+echo "Hosts are fixed by the design: h1 10.0.0.1, h2 10.0.0.2, h3 10.0.0.3, h4 10.0.0.4 (/24). Single-VM default: controller on 127.0.0.1:6653."
