@@ -1,0 +1,75 @@
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "controller"))
+from detector import Detector
+
+
+def feed(d, t, rates_by_src, state):
+    for s, r in rates_by_src.items():
+        state[s] = state.get(s, 0) + r
+    return d.update(t, dict(state))
+
+
+def run_baseline(d, state):
+    t = 0
+    while not d.baseline_done:
+        t += 1
+        feed(d, t, {"10.0.0.1": 20}, state)
+    return t
+
+
+def test_floor_applies_when_baseline_quiet():
+    d = Detector(baseline_s=5, floor_pps=50, k=3)
+    run_baseline(d, {})
+    assert d.threshold == 50
+
+
+def test_flag_after_k_consecutive():
+    d = Detector(baseline_s=5, floor_pps=50, k=3)
+    st = {}
+    t = run_baseline(d, st)
+    hits = []
+    for i in range(1, 6):
+        hits += feed(d, t + i, {"10.0.0.1": 20, "10.0.0.2": 500}, st)
+    assert [h[0] for h in hits] == ["10.0.0.2"]
+    assert "10.0.0.1" not in d.flagged
+
+
+def test_single_spike_not_flagged():
+    d = Detector(baseline_s=5, floor_pps=50, k=3)
+    st = {}
+    t = run_baseline(d, st)
+    seq = [500, 10, 500, 10, 500, 10]
+    hits = []
+    for i, r in enumerate(seq, 1):
+        hits += feed(d, t + i, {"10.0.0.2": r}, st)
+    assert hits == []
+
+
+def test_no_detection_during_baseline():
+    d = Detector(baseline_s=30, floor_pps=50, k=3)
+    st = {}
+    hits = []
+    for t in range(1, 20):
+        hits += feed(d, t, {"10.0.0.2": 1000}, st)
+    assert hits == [] and not d.baseline_done
+
+
+def test_release_allows_reflag():
+    d = Detector(baseline_s=5, floor_pps=50, k=2)
+    st = {}
+    t = run_baseline(d, st)
+    for i in range(1, 4):
+        feed(d, t + i, {"10.0.0.2": 500}, st)
+    assert "10.0.0.2" in d.flagged
+    d.release("10.0.0.2")
+    hits = []
+    for i in range(4, 9):
+        hits += feed(d, t + i, {"10.0.0.2": 500}, st)
+    assert hits and hits[0][0] == "10.0.0.2"
+
+
+def test_counter_reset_ignored():
+    d = Detector(baseline_s=5, floor_pps=50, k=2)
+    run_baseline(d, {})
+    d.update(100, {"10.0.0.2": 1000})
+    assert d.update(101, {"10.0.0.2": 5}) == []
