@@ -3,3 +3,4 @@ results/*
 __pycache__/
 .vagrant/
 *.pyc
+docs/INTERIM_REPORT_*.md
