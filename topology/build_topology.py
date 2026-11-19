@@ -11,6 +11,10 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+# Source of truth: Topic 7 design, topology figure.
+DESIGN_HOSTS = {"h1": "10.0.0.1", "h2": "10.0.0.2", "h3": "10.0.0.3", "h4": "10.0.0.4"}
+
+
 def load(path):
     with open(path) as f:
         cfg = yaml.safe_load(f)
@@ -20,6 +24,11 @@ def load(path):
         raise ValueError("duplicate host name or IP")
     if len(names) != 4:
         raise ValueError("design requires exactly 4 hosts")
+    got = {h["name"]: h["ip"].split("/")[0] for h in cfg["hosts"]}
+    if got != DESIGN_HOSTS:
+        raise ValueError(f"host IPs differ from the design: {got} != {DESIGN_HOSTS}")
+    if any(not h["ip"].endswith("/24") for h in cfg["hosts"]):
+        raise ValueError("all hosts must be on 10.0.0.0/24")
     return cfg
 
 
@@ -54,6 +63,12 @@ def main():
         return
     net = build(cfg, a.datapath)
     net.start()
+    for h in cfg["hosts"]:
+        actual = net.get(h["name"]).IP()
+        if actual != h["ip"].split("/")[0]:
+            net.stop()
+            raise SystemExit(f"{h['name']} has {actual}, design requires {h['ip']}")
+    print("IP check OK:", {h["name"]: net.get(h["name"]).IP() for h in cfg["hosts"]})
     try:
         if a.script:
             ns = {}

@@ -13,9 +13,9 @@ Detection and Mitigation Lead as named in the design document: the dos_guard Ryu
 
 | Item | Choice | Reason |
 |---|---|---|
-| VM-A | Ubuntu 22.04, Mininet 2.3.0, Open vSwitch, hping3, iperf, tcpdump | Emulation node |
-| VM-B | Ubuntu 22.04, Ryu 4.34 in a virtualenv (os-ken 3.1.1 fallback) | Remote controller on TCP 6653 |
-| VM-C | Ubuntu 20.04 | Fallback if the 22.04 stack misbehaves |
+| VM-A sdn-lab | Ubuntu 22.04 LTS, Mininet 2.3.0, Open vSwitch, Ryu 4.34 (os-ken 3.1.1 fallback), hping3, iperf, tcpdump | Emulation and controller on one VM |
+| VM-B ryu-ctl | Ubuntu 22.04 LTS, Ryu | Optional controller-only VM on the host-only network |
+| VM-C fallback | Ubuntu 20.04 LTS | Used only if Ryu fails |
 | Network | Host-only adapter, no bridged NIC | Keeps flood traffic inside the lab |
 
 Provisioning: `vm/Vagrantfile`, `vm/provision_vm_a.sh`, `vm/provision_vm_b.sh`; manual steps in `docs/SETUP_GUIDE.md`.
@@ -23,7 +23,7 @@ Evidence to add: `mn --version`, `ovs-vsctl --version`, `ryu-manager --version`,
 
 ## 3. Implementation summary
 
-- Topology: s1, h1 (client), h2 and h3 (attackers), h4 (target), 10 Mbit/s links, OpenFlow 1.3, remote controller.
+- Topology: s1, h1 10.0.0.1 (client), h2 10.0.0.2 and h3 10.0.0.3 (attackers), h4 10.0.0.4 (target), all /24; the loader rejects any other address and re-checks each host after start, 10 Mbit/s links, OpenFlow 1.3, remote controller.
 - Forwarding: MAC learning with per-source IPv4 forward flows (priority 10, idle timeout 30 s) and a table-miss rule to the controller (priority 0). ARP is only packet-out, so IP traffic always creates a per-source flow with its own counters.
 - Statistics: flow stats and port stats polled every 1 s. Packets per second per source come from counter differences between polls.
 - Detector: threshold T = max(mean + 3 sigma, 50 pps) learned over a 30 s baseline. A source is flagged after k = 3 consecutive samples above T. Protected hosts (h1, h4) are never blocked.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# VM-B: Ryu controller node. Uses a virtualenv; Ryu 4.34 needs eventlet 0.30.2 and setuptools<58 on Python 3.10.
+# Ryu install (VM-A sdn-lab, VM-C, or the optional controller-only VM-B ryu-ctl). Uses a virtualenv; Ryu 4.34 needs eventlet 0.30.2 and setuptools<58 on Python 3.10.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
