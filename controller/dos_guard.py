@@ -1,7 +1,8 @@
 """dos_guard: SDN DoS detection and mitigation app (Ryu or os-ken, OpenFlow 1.3).
 
 Modules (per the Topic 7 design): Forwarding, Statistics, Detector, Mitigator, Logger.
-Run:  ryu-manager controller/dos_guard.py          (or osken-manager)
+Run:  python3 scripts/osken_manager.py controller/dos_guard.py   (os-ken, Ubuntu 24.04+)
+      ryu-manager controller/dos_guard.py                        (Ryu, Ubuntu 22.04 and older)
 Config: config/dos_guard.yaml (override path with DOS_GUARD_CONFIG).
 """
 import csv

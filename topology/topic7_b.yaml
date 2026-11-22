@@ -1,0 +1,15 @@
+# Topology B: scale-out case for the three-attacker tests (workbook tests 8, 23).
+# Same switch and target as topology A; h1..h4 keep their addresses and roles so
+# every result from A stays comparable. Adds a third attacker and a second
+# legitimate client, which is what makes "0 clients blocked" a real check.
+profile: B
+controller: {ip: 127.0.0.1, port: 6653}   # two-VM setup: 192.168.56.11
+switch: {name: s1, protocols: OpenFlow13, datapath: kernel}   # use "user" if OVS kernel module is absent
+links: {bw_mbps: 10, delay: 1ms}
+hosts:
+  - {name: h1, ip: 10.0.0.1/24, role: client}
+  - {name: h2, ip: 10.0.0.2/24, role: attacker}
+  - {name: h3, ip: 10.0.0.3/24, role: attacker}
+  - {name: h4, ip: 10.0.0.4/24, role: target}
+  - {name: h5, ip: 10.0.0.5/24, role: attacker}
+  - {name: h6, ip: 10.0.0.6/24, role: client}

@@ -1,9 +1,12 @@
-# Topic 7 topology: one OpenFlow 1.3 switch, four hosts, 10 Mbit/s links
+# Topology A: the Topic 7 design topology.
+# One OpenFlow 1.3 switch, four hosts, 10 Mbit/s links. This is the topology the
+# high-level design figure shows and the one the live demo runs on.
+profile: A
 controller: {ip: 127.0.0.1, port: 6653}   # two-VM setup: 192.168.56.11
 switch: {name: s1, protocols: OpenFlow13, datapath: kernel}   # use "user" if OVS kernel module is absent
 links: {bw_mbps: 10, delay: 1ms}
 hosts:
-  - {name: h1, ip: 10.0.0.1/24, role: legitimate client}
-  - {name: h2, ip: 10.0.0.2/24, role: attacker 1}
-  - {name: h3, ip: 10.0.0.3/24, role: attacker 2}
-  - {name: h4, ip: 10.0.0.4/24, role: target server}
+  - {name: h1, ip: 10.0.0.1/24, role: client}
+  - {name: h2, ip: 10.0.0.2/24, role: attacker}
+  - {name: h3, ip: 10.0.0.3/24, role: attacker}
+  - {name: h4, ip: 10.0.0.4/24, role: target}

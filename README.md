@@ -19,7 +19,8 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 | h3 | 10.0.0.3 | Attack host B |
 | h4 | 10.0.0.4 | Target server |
 
-- Defined in `topology/topic7.yaml`. `build_topology.py` rejects any host IP that differs from this table and re-checks every host after Mininet starts.
+- Defined in `topology/topic7.yaml` (profile A). `build_topology.py` rejects any host IP or role that differs from the profile it declares, and re-checks every host after Mininet starts.
+- **Topology B** (`topology/topic7_b.yaml`) is the scale-out case for the three-attacker tests: it keeps h1 to h4 exactly as above and adds h5 `10.0.0.5` (attacker 3) and h6 `10.0.0.6` (second legitimate client), so a run on B is directly comparable with the same run on A. Its controller parameters are in `config/dos_guard_b.yaml`, which differs from topology A's only in protecting h6 as well.
 - The whole experiment runs inside the VM. No attack traffic leaves the machine.
 
 ## Architecture
@@ -48,9 +49,10 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 
 ### Lab environment
 
-- VM-A sdn-lab: Ubuntu 22.04 LTS with Mininet, Open vSwitch, Ryu, hping3, iperf and tcpdump. Default is everything on this one VM.
+- VM-A sdn-lab: Ubuntu 26.04 LTS with Mininet, Open vSwitch, os-ken, hping3, iperf and tcpdump. Default is everything on this one VM. Build it with `sudo python3 scripts/setup_lab.py`.
 - VM-B ryu-ctl: optional controller-only VM on a host-only network.
-- VM-C fallback: Ubuntu 20.04 LTS, used only if Ryu fails. os-ken is the fallback controller library; the code runs on either.
+- VM-C fallback: Ubuntu 22.04 LTS, used only to reproduce the exact Ryu 4.34 runtime named in the design document.
+- **Controller runtime.** The design proposed Ryu. Ryu is unmaintained and does not build on Python 3.12 or newer, and Ubuntu 26.04 ships only Python 3.14, so the lab runs on **os-ken**, the maintained OpenStack fork already named as the design's fallback (risk R-01). `controller/dos_guard.py` imports either library, so no controller code changed. os-ken 4.x is a library only and ships no manager binary, so `scripts/osken_manager.py` is the launcher that replaces `ryu-manager`; `run_demo.sh` selects it automatically.
 - VirtualBox or VMware on each member's computer. Snapshots: clean-install, baseline-working, demo-ready.
 
 ## Tools used and who owns them
@@ -87,9 +89,9 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 
 ```
 controller/   dos_guard.py (Ryu or os-ken app), detector.py (pure Python)
-config/       dos_guard.yaml
-topology/     topic7.yaml, build_topology.py
-scripts/      run_demo.sh, cleanup.sh, show_flows.sh, scenario.py
+config/       dos_guard.yaml (topology A), dos_guard_b.yaml (topology B)
+topology/     topic7.yaml (profile A), topic7_b.yaml (profile B), build_topology.py
+scripts/      setup_lab.py, osken_manager.py, run_demo.sh, cleanup.sh, show_flows.sh, scenario.py
 analysis/     analyze.py
 tests/        test_detector.py, test_topology_consistency.py
 vm/           Vagrantfile, provision scripts
@@ -98,9 +100,14 @@ docs/         SETUP_GUIDE.md, img/
 
 ## Quick start
 
-See `docs/SETUP_GUIDE.md` for the step-by-step VM setup. Then:
+See `docs/SETUP_GUIDE.md` for the step-by-step VM setup. On a fresh Ubuntu 26.04 VM:
 
 ```
-sudo ./scripts/run_demo.sh dual      # scenarios: baseline, single, dual, mixed
-python3 -m pytest -q tests
+git clone https://github.com/Mangesh-Bhattacharya/sdn-dos-dm.git && cd sdn-dos-dm
+sudo python3 scripts/setup_lab.py          # installs and verifies the lab, prints the version table
+python3 -m pytest -q tests                 # expect 15 passed
+sudo ./scripts/run_demo.sh dual            # baseline | single | dual | mixed | triple
+sudo ./scripts/run_demo.sh triple          # three attackers, selects topology B automatically
 ```
+
+`run_demo.sh <scenario> [kernel|user] [A|B]` — the third argument forces a topology profile.
