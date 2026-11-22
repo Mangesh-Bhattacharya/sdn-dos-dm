@@ -40,7 +40,7 @@ Mininet after the network comes up.
 | VM-B | `ryu-ctl` | Optional | Ubuntu 26.04 LTS | 1 vCPU, 2 GB RAM, 20 GB | Controller on a separate host, for the two-VM variant. |
 | VM-C | `fallback` | Only if asked | Ubuntu 22.04 LTS | 2 vCPU, 4 GB RAM, 30 GB | Reproduces the exact Ryu 4.34 runtime named in the design document. |
 
-Take a VirtualBox or VMware snapshot at each of these points: **clean-install**, **baseline-working**,
+Take a VMware snapshot at each of these points: **clean-install**, **baseline-working**,
 **demo-ready**. If a demo rehearsal breaks the VM, roll back instead of debugging under pressure.
 
 ---
@@ -67,7 +67,7 @@ application with. `scripts/osken_manager.py` in this repo is that missing launch
 the same command-line options `ryu-manager` did and hands the app list to
 `os_ken.base.app_manager`. `run_demo.sh` picks it automatically, so you rarely type it directly.
 
-This closes risk R-01 in the tracker ("Ryu may not install or run on a newer Python"), and it is
+This closes risk 1 in the tracker ("Ryu may not install or run on a newer Python"), and it is
 one of the things to be ready to explain in the demo: the design proposed Ryu, testing showed Ryu
 cannot run on the current LTS, and the documented fallback — os-ken, already in the design — was
 used instead.
@@ -368,7 +368,7 @@ before the run and then check against the measurement — objective O3 in the de
 | `pingall` shows 100% dropped | Controller not running, so the switch has no flows | Start the controller, or use `run_demo.sh`, which starts it for you |
 | Switch never connects to the controller | Wrong IP, or port 6653 blocked | Check `CONTROLLER_IP`; `ss -ltn \| grep 6653`; `sudo ufw allow 6653/tcp` |
 | `RTNETLINK ... Specified qdisc kind is unknown` | tc scheduler modules missing, links unshaped | `sudo apt install linux-modules-extra-$(uname -r)` then reboot |
-| A legitimate client gets blocked | Threshold too low for your VM's baseline | Raise `floor_pps` or `k`, re-run the baseline, record what you changed (risk R-03 / workbook risk 5) |
+| A legitimate client gets blocked | Threshold too low for your VM's baseline | Raise `floor_pps` or `k`, re-run the baseline, record what you changed (workbook risk 5) |
 | Nothing is ever blocked | Flood rate below the threshold, or baseline learned during the flood | Check `samples.csv` for PPS versus T; make sure the attack starts after the 30 s window |
 | Leftover interfaces, "file exists" errors | Previous run not cleaned up | `sudo ./scripts/cleanup.sh`, or `sudo mn -c` |
 | VM is wedged before a rehearsal | — | Roll back to the **demo-ready** snapshot |
