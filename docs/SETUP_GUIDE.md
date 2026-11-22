@@ -91,35 +91,83 @@ cd /home/vagrant/sdn-dos-dm
 
 Optional extras: `vagrant up vm-b` (controller-only VM), `vagrant up vm-c` (Ryu fallback VM).
 
-### Option 2: Manual install
+### Option 2: VMware Workstation, step by step (what the team uses)
 
-1. Download the **Ubuntu Server 26.04 LTS** ISO.
-2. New VM in VirtualBox or VMware: 2 vCPU, 4 GB RAM, 30 GB disk, **NAT or host-only networking —
-   not bridged**. Install Ubuntu Server with OpenSSH enabled; no desktop needed.
-3. Snapshot it now as **clean-install**.
-4. Inside the VM:
+Tested with VMware Workstation 17 on Windows. VMware Player and Fusion use the same screens.
+Do **VM-A first**. It is the only VM you need for the demo.
+
+#### VM-A `sdn-lab` (everyone builds this)
+
+1. **Get the ISO.** Download Ubuntu 26.04 LTS (desktop or server) from ubuntu.com.
+2. **New VM.** VMware: File, New Virtual Machine, choose *Custom (advanced)*, Next.
+3. Hardware compatibility: the current Workstation version. *Installer disc image file (iso)*: browse to the ISO.
+4. Guest operating system: *Linux*, version *Ubuntu 64-bit*.
+5. Name: `sdn-lab`. Pick a folder on a drive with at least 40 GB free.
+6. Processors: **2** processors, 1 core each. Memory: **4096 MB**.
+7. Network type: **NAT**. Do not choose *Bridged*: the flood tool must never reach your real network.
+8. I/O controller and disk type: leave the defaults. Disk: create a new virtual disk, **30 GB**, store as a single file. Finish.
+9. Power on and install Ubuntu. Computer name `sdn-lab`. Tick *install third-party software* if offered.
+10. After the first reboot, update and add VMware's guest tools (clipboard, screen resize):
 
 ```bash
-sudo apt update && sudo apt install -y git
+sudo apt update && sudo apt full-upgrade -y
+sudo apt install -y open-vm-tools open-vm-tools-desktop git
+sudo reboot
+```
+
+11. **Snapshot now:** VM menu, Snapshot, Take Snapshot, name it `clean-install`.
+12. Get the code and build the lab:
+
+```bash
+mkdir -p ~/Documents && cd ~/Documents
 git clone https://github.com/Mangesh-Bhattacharya/sdn-dos-dm.git
 cd sdn-dos-dm
 sudo python3 scripts/setup_lab.py
 ```
 
-`setup_lab.py` installs Mininet, Open vSwitch, os-ken, hping3, iperf, tcpdump and the analysis
-libraries, enables the Open vSwitch service, then runs eleven checks and prints a version table.
-Re-run it any time with `--check` to verify without installing:
+13. The script installs Mininet, Open vSwitch, os-ken, hping3, iperf, tcpdump and the analysis
+    libraries, then runs checks and ends with `Lab ready.` Re-check any time without installing:
+    `python3 scripts/setup_lab.py --check`. It also writes `results/lab_versions.txt`.
+    A `warn` about `linux-modules-extra` is fine if the `tc htb available` check below it says `ok`.
+14. Copy the version table into the **Software** sheet of the tracker.
+15. Verify: `python3 -m pytest -q tests` (all pass), then `sudo ./scripts/run_demo.sh baseline`.
+16. **Snapshot:** `baseline-working`. After a clean rehearsal of every scenario, **Snapshot:** `demo-ready`.
 
-```bash
-python3 scripts/setup_lab.py --check
+Take snapshots with the VM idle. Never snapshot during a flood.
+
+#### VM-B `ryu-ctl` (optional, controller on its own VM)
+
+Only needed to show the two-host variant of the architecture figure. The demo works without it.
+
+1. Repeat steps 2 to 11 of VM-A with name `ryu-ctl`, **1** processor, **2048 MB**, **20 GB**.
+2. Add a host-only network to **both** VM-A and VM-B. In VMware: Edit, Virtual Network Editor,
+   keep `VMnet1` (Host-only), subnet `192.168.56.0`, mask `255.255.255.0`, DHCP off.
+   Then for each VM: VM, Settings, Add, Network Adapter, *Host-only*.
+3. Give each VM a fixed host-only address. Find the new interface name with `ip -br link` (often
+   `ens37`), then create `/etc/netplan/60-lab.yaml`:
+
+```yaml
+network:
+  version: 2
+  ethernets:
+    ens37:            # use the name you found
+      addresses: [192.168.56.11/24]     # VM-A uses 192.168.56.10/24
 ```
 
-The run ends with `Lab ready.` or a list of failed checks pointing at section 8 below.
+   `sudo chmod 600 /etc/netplan/60-lab.yaml && sudo netplan apply`, then `ping 192.168.56.10` from VM-B.
+4. On VM-B: clone the repo and run `sudo python3 scripts/setup_lab.py`.
+5. Run it: on VM-B `python3 scripts/osken_manager.py --ofp-tcp-listen-port 6653 controller/dos_guard.py`,
+   on VM-A `sudo CONTROLLER_IP=192.168.56.11 SCEN=dual python3 topology/build_topology.py --script scripts/scenario.py`.
+   If the switch never connects, `sudo ufw allow 6653/tcp` on VM-B.
 
-5. **Paste the printed version table into the Software sheet of the tracker** (workbook tasks 2
-   and 3 ask for the exact versions, and everyone's must match). It is also saved to
-   `results/lab_versions.txt`.
-6. Snapshot as **baseline-working**.
+These 192.168.56.x addresses are lab convenience only. The experiment hosts stay h1 to h4 on 10.0.0.0/24.
+
+#### VM-C `fallback` (only if asked, reproduces the design's Ryu runtime)
+
+Same VMware steps as VM-A with the **Ubuntu 22.04 LTS** ISO, name `fallback`. `setup_lab.py` detects
+the release and installs Ryu 4.34 in `/opt/ryu-env`. Run the demo exactly as on VM-A.
+
+---
 
 ---
 
@@ -127,7 +175,7 @@ The run ends with `Lab ready.` or a list of failed checks pointing at section 8 
 
 ```bash
 cd ~/sdn-dos-dm
-python3 -m pytest -q tests                                  # expect 15 passed
+python3 -m pytest -q tests                                  # expect all tests to pass (17 at the time of writing)
 python3 topology/build_topology.py --validate                               # topology A
 python3 topology/build_topology.py --validate --config topology/topic7_b.yaml   # topology B
 sudo python3 topology/build_topology.py                     # Mininet CLI, topology A
@@ -225,6 +273,43 @@ sudo tcpdump -i s1-eth4 -w results/target.pcap
 ```
 
 Repeat the key runs five times (workbook test 11) and report the mean and spread, not one run.
+
+`analyze.py` also writes `summary.json` and `pps.png` into the run directory. Detection time is
+the first `drop_sent` minus the attack start, both on the controller's clock (`attack_start.txt`
+minus the `controller_start` epoch logged in `events.csv`). Runs made before that row existed get
+an approximate onset, and the output says so.
+
+The calculations for the report come from two commands:
+
+```bash
+python3 analysis/report_numbers.py threshold results/<baseline run>      # mean, sigma, T
+python3 analysis/report_numbers.py repeats results/*_A_single            # n, mean, sd, 95% CI over repeats
+```
+
+**Evidence folder.** Keep your own copy outside the repository so nothing is committed by accident:
+
+```bash
+mkdir -p ~/Documents/team7-evidence/{A_baseline,A_single,A_dual,A_mixed,B_triple,screenshots,captures}
+cp -r results/<run directory> ~/Documents/team7-evidence/<A_single|A_dual|...>/
+cp results/lab_versions.txt ~/Documents/team7-evidence/
+```
+
+**Screenshots to take** (name them so you can find them when writing the report):
+
+| File name | When |
+|---|---|
+| `setup_check_ok.png` | end of `setup_lab.py --check` |
+| `pingall_0pct.png` | `pingall` showing 0% dropped |
+| `flows_before_attack.png` | `show_flows.sh` before the flood: priority 10 and 0 rules only |
+| `flows_after_drop.png` | after detection: `priority=100 ... nw_src=<attacker> actions=drop` |
+| `events_csv.png` | `events.csv` with `detected`, `drop_sent`, `drop_confirmed` |
+| `analyze_output.png` | `analyze.py` output for the run |
+| `pps_plot.png` | `pps.png` for the run |
+| `wireshark_target.png` | the capture of `s1-eth4` before and after the drop |
+| `snapshots.png` | VMware snapshot manager showing the three snapshots |
+
+Start the packet capture before the attack and stop it with Ctrl+C afterwards. `s1-eth4` only
+exists while Mininet is running.
 
 ---
 

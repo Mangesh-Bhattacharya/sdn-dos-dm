@@ -1,45 +1,125 @@
 #!/usr/bin/env python3
-"""Compute detection time, mitigation time, false positives from controller CSVs.
-usage: analyze.py <results_dir>"""
-import sys, os
-import pandas as pd
+"""Per-run results: detection time, time to confirmed drop, false blocks, client loss.
 
-d = sys.argv[1]
-ev = pd.read_csv(os.path.join(d, "events.csv"))
-sm = pd.read_csv(os.path.join(d, "samples.csv"))
-att_file = os.path.join(d, "attack_start.txt")
-print(f"events: {len(ev)}  samples: {len(sm)}")
-det = ev[ev.event == "detected"]
-drop = ev[ev.event == "drop_sent"]
-conf = ev[ev.event == "drop_confirmed"]
-thr = sm.threshold.dropna()
-if len(thr):
-    print(f"threshold T = {thr.iloc[-1]:.1f} pps")
-if os.path.exists(att_file):
-    # attack_start is wall clock; controller t is relative to controller start.
-    # Use first sample time with pps > T as the attack onset proxy.
-    T = thr.iloc[-1] if len(thr) else 50
-    onset = sm[sm.pps > T].groupby("src").t.min()
-    for _, r in det.iterrows():
-        src = r.src
-        if src in onset:
-            print(f"{src}: onset {onset[src]:.1f}s detected {r.t:.1f}s  detection_time {r.t - onset[src]:.1f}s")
-for _, r in conf.iterrows():
-    print(f"{r.src}: {r.detail}")
-fp = drop[drop.src.isin(["10.0.0.1", "10.0.0.4"])]
-print("false positives (drop rules installed on legit hosts):", len(fp))
-try:
-    import matplotlib; matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(8, 4))
-    for src, g in sm.groupby("src"):
-        ax.plot(g.t, g.pps, label=src)
-    if len(thr):
-        ax.axhline(thr.iloc[-1], ls="--", c="k", label="threshold")
-    for _, r in drop.iterrows():
-        ax.axvline(r.t, c="r", alpha=.4)
-    ax.set_xlabel("time (s)"); ax.set_ylabel("packets/s per source"); ax.legend()
-    fig.savefig(os.path.join(d, "pps.png"), dpi=150, bbox_inches="tight")
-    print("plot:", os.path.join(d, "pps.png"))
-except Exception as e:
-    print("plot skipped:", e)
+usage: analyze.py <results_dir>      (writes summary.json and pps.png in that directory)
+
+Definitions (use the same ones in the report):
+  attack_t        attack_start.txt (wall clock) minus the controller's start epoch
+                  logged in events.csv, so both are on the controller's clock.
+  detection time  first drop_sent for an attacker minus attack_t.
+  barrier delay   drop_sent to drop_confirmed (barrier reply), in ms.
+  false block     drop_sent for a protected host (client or target).
+  client loss     packet loss reported by each client's ping output.
+"""
+import json, os, re, sys
+import pandas as pd
+import yaml
+
+
+def load_run(d):
+    ev = pd.read_csv(os.path.join(d, "events.csv"))
+    sm = pd.read_csv(os.path.join(d, "samples.csv"))
+    cfg = {}
+    p = os.path.join(d, "run_config.yaml")
+    if os.path.exists(p):
+        cfg = yaml.safe_load(open(p)) or {}
+    return ev, sm, cfg
+
+
+def epoch_of(ev):
+    row = ev[ev.event == "controller_start"]
+    if len(row):
+        m = re.search(r"epoch=([0-9.]+)", str(row.iloc[0].detail))
+        if m:
+            return float(m.group(1))
+    return None
+
+
+def ping_loss(d):
+    out = {}
+    for f in sorted(os.listdir(d)):
+        m = re.match(r"(h\d+)_ping\.txt$", f)
+        if not m:
+            continue
+        txt = open(os.path.join(d, f)).read()
+        l = re.search(r"([0-9.]+)% packet loss", txt)
+        r = re.search(r"= ([0-9.]+)/([0-9.]+)/([0-9.]+)/([0-9.]+) ms", txt)
+        out[m.group(1)] = {"loss_pct": float(l.group(1)) if l else None,
+                           "rtt_avg_ms": float(r.group(2)) if r else None,
+                           "rtt_max_ms": float(r.group(3)) if r else None}
+    return out
+
+
+def summarize(d):
+    ev, sm, cfg = load_run(d)
+    protected = set(cfg.get("protected", ["10.0.0.1", "10.0.0.4"]))
+    drops = ev[ev.event == "drop_sent"]
+    conf = ev[ev.event == "drop_confirmed"]
+    thr = sm.threshold.dropna()
+    t_epoch = epoch_of(ev)
+    att = os.path.join(d, "attack_start.txt")
+    attack_t = None
+    if t_epoch is not None and os.path.exists(att):
+        attack_t = float(open(att).read().strip()) - t_epoch
+    method = "attack_start.txt minus controller epoch"
+    if attack_t is None and len(drops) and len(thr):
+        # Older runs have no controller_start row. Approximate the onset as the first
+        # sample of a non-protected source above T. State this in the report if used.
+        cand = sm[(sm.pps > float(thr.iloc[-1])) & (~sm.src.isin(protected))]
+        if len(cand):
+            attack_t = float(cand.t.min())
+            method = "APPROXIMATE: first sample above T (no controller_start row)"
+    res = {"run": os.path.basename(os.path.normpath(d)), "attack_t_method": method,
+           "threshold_pps": float(thr.iloc[-1]) if len(thr) else None,
+           "attack_t_s": attack_t, "blocked": {}, "false_blocks": 0,
+           "client_ping": ping_loss(d)}
+    for _, r in drops.iterrows():
+        entry = {"drop_sent_t_s": float(r.t)}
+        if attack_t is not None:
+            entry["detection_time_s"] = round(float(r.t) - attack_t, 2)
+        c = conf[conf.src == r.src]
+        if len(c):
+            m = re.search(r"barrier_ms=([0-9.]+)", str(c.iloc[0].detail))
+            if m:
+                entry["barrier_ms"] = float(m.group(1))
+        res["blocked"][r.src] = entry
+        if r.src in protected:
+            res["false_blocks"] += 1
+    return res, sm, drops
+
+
+def main():
+    d = sys.argv[1]
+    res, sm, drops = summarize(d)
+    print(f"run: {res['run']}")
+    print(f"threshold T = {res['threshold_pps']} pps; attack started at t = {res['attack_t_s']} s ({res['attack_t_method']})")
+    for src, e in res["blocked"].items():
+        print(f"{src}: detection {e.get('detection_time_s')} s, barrier {e.get('barrier_ms')} ms")
+    if not res["blocked"]:
+        print("no drop rules installed")
+    for h, p in res["client_ping"].items():
+        print(f"{h} ping: loss {p['loss_pct']}%, avg rtt {p['rtt_avg_ms']} ms, max {p['rtt_max_ms']} ms")
+    print("false blocks (drop rules on protected hosts):", res["false_blocks"])
+    json.dump(res, open(os.path.join(d, "summary.json"), "w"), indent=2)
+    try:
+        import matplotlib; matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(8, 4))
+        for src, g in sm.groupby("src"):
+            ax.plot(g.t, g.pps, label=src)
+        if res["threshold_pps"]:
+            ax.axhline(res["threshold_pps"], ls="--", c="k", label="threshold T")
+        if res["attack_t_s"] is not None:
+            ax.axvline(res["attack_t_s"], c="g", ls=":", label="attack start")
+        for _, r in drops.iterrows():
+            ax.axvline(r.t, c="r", alpha=.4)
+        ax.set_yscale("symlog"); ax.set_xlabel("time (s)"); ax.set_ylabel("packets/s per source")
+        ax.legend(fontsize=7)
+        fig.savefig(os.path.join(d, "pps.png"), dpi=150, bbox_inches="tight")
+        print("plot:", os.path.join(d, "pps.png"))
+    except Exception as e:
+        print("plot skipped:", e)
+
+
+if __name__ == "__main__":
+    main()

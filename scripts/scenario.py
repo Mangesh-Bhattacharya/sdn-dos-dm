@@ -74,6 +74,11 @@ def run(net):
 
     print(f"[{SCEN}] attack window done, recovery 20s")
     time.sleep(20)
+    # ping was started with a count longer than the run, so stop it with SIGINT:
+    # that makes ping print its loss and rtt summary, which analyze.py reads.
+    for c in clients:
+        c.cmd("pkill -INT -f 'ping -i 0.2'")
+    time.sleep(1.5)
     target.cmd("pkill iperf; pkill -f http.server")
     print(net.get(CFG["switch"]["name"]).cmd(
         f"ovs-ofctl -O OpenFlow13 dump-flows {CFG['switch']['name']}"))
