@@ -43,9 +43,11 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 - LEARN: 30 s baseline, no blocking.
 - MONITOR: poll flow stats, compute PPS per source.
 - SUSPECT: PPS above T for k = 3 samples in a row, otherwise the counter resets.
-- BLOCK: drop rule from the source to h4 (priority 100, hard timeout 60 s), barrier, log. When the timeout expires the source is evaluated again.
+- BLOCK: drop rule for that source address (priority 100, hard timeout 60 s), barrier, log. When the timeout expires the source is evaluated again.
 - Threshold: T = max(mean + 3 sigma, 50 pps). These are starting values to tune from measured baselines. Parameters live in `config/dos_guard.yaml`.
-- h1 and h4 are protected and never blocked.
+- Only the target h4 is excluded (its own SYN-ACK replies would look like an attack). Any other host can be the attacker, in any order, and any host can be blocked. Set the attackers at run time with `ATTACKERS=h3,h2` or `ATTACKERS=random SEED=7`.
+- Statistics are collected on the switch (per-flow counters) and polled by the controller once per second. Only the first packet of an unknown flow reaches the controller, not the traffic.
+- tcpdump, Wireshark, pandas and matplotlib sit outside the controller: tcpdump records `target.pcap` as independent ground truth, pandas and matplotlib analyse the logs after each run.
 
 ### Lab environment
 
@@ -53,7 +55,7 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 - VM-B ryu-ctl: optional controller-only VM on a host-only network.
 - VM-C fallback: Ubuntu 22.04 LTS, used only to reproduce the exact Ryu 4.34 runtime named in the design document.
 - **Controller runtime.** The design proposed Ryu. Ryu is unmaintained and does not build on Python 3.12 or newer, and Ubuntu 26.04 ships only Python 3.14, so the lab runs on **os-ken**, the maintained OpenStack fork already named as the design's fallback (risk R-01). `controller/dos_guard.py` imports either library, so no controller code changed. os-ken 4.x is a library only and ships no manager binary, so `scripts/osken_manager.py` is the launcher that replaces `ryu-manager`; `run_demo.sh` selects it automatically.
-- VirtualBox or VMware on each member's computer. Snapshots: clean-install, baseline-working, demo-ready.
+- VMware Workstation on each member's computer. Snapshots: clean-install, baseline-working, demo-ready.
 
 ## Tools used and who owns them
 
@@ -81,6 +83,7 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 
 - Done: design document, tracker, repository, first implementation of all five controller modules, topology loader, scenario runner, analysis script, VM provisioning and setup guide.
 - Verified so far: detector unit tests and an end to end smoke run in a Linux container (userspace OVS). Not yet verified on the team VMs.
+- Revision 2 (after instructor feedback on the design): no host is exempt except the target, the attacker set and order are run-time inputs, a pcap is captured per run, and the design document answers each comment. See `docs/INSTRUCTIONS_COMPLIANCE.md`.
 - Fixed: flow-stats replies queued behind a busy controller no longer inflate the per-source rate (`min_dt` guard, regression test).
 - Compliance with the course instructions is tracked in `docs/INSTRUCTIONS_COMPLIANCE.md`.
 - Next: each member builds the lab from `docs/SETUP_GUIDE.md`, runs the scenarios, and records versions and results in the tracker.
@@ -110,6 +113,7 @@ sudo python3 scripts/setup_lab.py          # installs and verifies the lab, prin
 python3 -m pytest -q tests                 # expect all tests to pass
 sudo ./scripts/run_demo.sh dual            # baseline | single | dual | mixed | triple
 sudo ./scripts/run_demo.sh triple          # three attackers, selects topology B automatically
+sudo ATTACKERS=h3,h2 ./scripts/run_demo.sh custom   # any hosts, any order
 ```
 
 `run_demo.sh <scenario> [kernel|user] [A|B]` — the third argument forces a topology profile.

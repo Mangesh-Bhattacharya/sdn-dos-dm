@@ -5,14 +5,19 @@ fields, so the same script runs on topology A (two attackers) and topology B
 (three attackers, two clients) without any host name hard-coded here.
 
 Env: SCEN, BASE_S (default 35), ATK_S (default 40), OUT, TOPO
+     ATTACKERS  comma list of hosts in firing order, e.g. h3,h2 (any host except the target,
+                clients included), or "random" to draw them with SEED. Default: topology roles.
+     STAGGER_S  seconds between successive attackers starting (default 0).
+Only the target is fixed. The attacker set and order are inputs, never assumptions.
 Scenarios:
   baseline  : clients -> target only, no attack (test 3, design T-01)
   single    : first attacker floods the target
   dual      : first two attackers flood the target (design T-04)
   triple    : every attacker in the topology floods at once (test 8, topology B)
-  mixed     : dual flood with a client iperf running through it (collateral damage)
+  mixed     : dual flood with a light client iperf running through it (collateral damage)
+  custom    : exactly the hosts named in ATTACKERS
 """
-import os, sys, time
+import os, random, shutil, subprocess, sys, time, json
 
 # This file is exec'd by build_topology.py, so __file__ may be absent; the repo
 # root is one level up from this script either way.
@@ -53,21 +58,66 @@ def run(net):
     print(f"[{SCEN}] baseline {BASE}s")
     time.sleep(BASE)
 
-    t_attack = time.time()
-    open(f"{OUT}/attack_start.txt", "w").write(str(t_attack))
     how_many = {"baseline": 0, "single": 1, "dual": 2, "mixed": 2, "triple": len(attackers)}
+    spec = os.environ.get("ATTACKERS", "").strip()
+    if SCEN == "custom":
+        if not spec or spec == "random":
+            raise SystemExit("scenario custom needs ATTACKERS=h3,h2 (a list of host names)")
+        how_many["custom"] = len(spec.split(","))
     if SCEN not in how_many:
         raise SystemExit(f"unknown scenario {SCEN!r}, expected one of {sorted(how_many)}")
-    firing = attackers[:how_many[SCEN]]
-    if len(firing) < how_many[SCEN]:
-        raise SystemExit(f"scenario {SCEN} needs {how_many[SCEN]} attackers, "
-                         f"profile {CFG['profile']} has {len(attackers)}")
-    for a in firing:
+    n = how_many[SCEN]
+    pool = [h for h in net.hosts if h.name != target.name]   # any host except the target
+    seed = None
+    if n == 0:
+        firing = []
+    elif spec == "random":
+        seed = int(os.environ.get("SEED", int(time.time())))
+        firing = random.Random(seed).sample(pool, n)
+    elif spec:
+        names = [x.strip() for x in spec.split(",")]
+        bad = [x for x in names if x not in [h.name for h in pool]]
+        if bad or len(set(names)) != len(names) or len(names) != n:
+            raise SystemExit(f"ATTACKERS={spec!r} must be {n} distinct hosts from "
+                             f"{[h.name for h in pool]} (the target {target.name} cannot attack)")
+        firing = [net.get(x) for x in names]
+    else:
+        firing = attackers[:n]
+        if len(firing) < n:
+            raise SystemExit(f"scenario {SCEN} needs {n} attackers, "
+                             f"profile {CFG['profile']} has {len(attackers)}")
+    stagger = float(os.environ.get("STAGGER_S", "0"))
+    legit = [c for c in clients if c not in firing]
+
+    # Independent ground truth: capture on the switch port facing the target.
+    sw = net.get(CFG["switch"]["name"])
+    cap = None
+    if shutil.which("tcpdump"):
+        port = target.connectionsTo(sw)[0][1].name
+        cap = subprocess.Popen(["tcpdump", "-n", "-U", "-i", port, "-s", "96", "-w", f"{OUT}/target.pcap"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1)
+
+    t_attack = time.time()
+    open(f"{OUT}/attack_start.txt", "w").write(str(t_attack))
+    plan = [{"name": a.name, "ip": a.IP(), "start_offset_s": round(i * stagger, 1)}
+            for i, a in enumerate(firing)]
+    json.dump({"scenario": SCEN, "target": TGT, "seed": seed, "stagger_s": stagger, "attackers": plan},
+              open(f"{OUT}/attackers.json", "w"), indent=2)
+    print(f"[{SCEN}] attackers in order {[p['name'] for p in plan]} seed={seed} stagger={stagger}s")
+    for i, a in enumerate(firing):
+        if i and stagger:
+            time.sleep(stagger)
         print(f"[{SCEN}] {a.name} ({a.IP()}) floods {TGT}")
         a.cmd(f"timeout {ATK} hping3 -S -p 80 --flood {TGT} >/dev/null 2>&1 &")
 
     if SCEN == "mixed":
-        print(clients[0].cmd(f"iperf -c {TGT} -t {ATK} -i 5"))
+        if legit:
+            # a light UDP stream (about 35 pps) stays below T; a TCP iperf at 10 Mbit/s is
+            # about 900 pps and would be blocked like any other source over T (see limits)
+            print(legit[0].cmd(f"iperf -c {TGT} -u -b 400k -t {ATK} -i 5"))
+        else:
+            print(f"[{SCEN}] no legitimate client left to run iperf")
         time.sleep(3)
     else:
         time.sleep(ATK + 3)
@@ -80,5 +130,8 @@ def run(net):
         c.cmd("pkill -INT -f 'ping -i 0.2'")
     time.sleep(1.5)
     target.cmd("pkill iperf; pkill -f http.server")
+    if cap:
+        cap.terminate()
+        cap.wait(timeout=5)
     print(net.get(CFG["switch"]["name"]).cmd(
         f"ovs-ofctl -O OpenFlow13 dump-flows {CFG['switch']['name']}"))

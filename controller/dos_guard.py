@@ -43,7 +43,7 @@ DEFAULT_CFG = {
     "prio_fwd": 10,
     "prio_miss": 0,
     "log_dir": "results",
-    "protected": ["10.0.0.1", "10.0.0.4"],   # never blocked (legit client, target)
+    "protected": ["10.0.0.4"],   # target only (its SYN-ACK and RST replies are not an attack); any other source can be blocked
 }
 
 

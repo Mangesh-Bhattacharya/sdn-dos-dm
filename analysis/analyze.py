@@ -8,7 +8,8 @@ Definitions (use the same ones in the report):
                   logged in events.csv, so both are on the controller's clock.
   detection time  first drop_sent for an attacker minus attack_t.
   barrier delay   drop_sent to drop_confirmed (barrier reply), in ms.
-  false block     drop_sent for a protected host (client or target).
+  false block     drop_sent for a source that was not an attacker in this run (from
+                  attackers.json; older runs fall back to the protected list).
   client loss     packet loss reported by each client's ping output.
 """
 import json, os, re, sys
@@ -53,6 +54,10 @@ def ping_loss(d):
 def summarize(d):
     ev, sm, cfg = load_run(d)
     protected = set(cfg.get("protected", ["10.0.0.1", "10.0.0.4"]))
+    plan = {}
+    pj = os.path.join(d, "attackers.json")
+    if os.path.exists(pj):
+        plan = {a["ip"]: a for a in json.load(open(pj))["attackers"]}
     drops = ev[ev.event == "drop_sent"]
     conf = ev[ev.event == "drop_confirmed"]
     thr = sm.threshold.dropna()
@@ -71,19 +76,21 @@ def summarize(d):
             method = "APPROXIMATE: first sample above T (no controller_start row)"
     res = {"run": os.path.basename(os.path.normpath(d)), "attack_t_method": method,
            "threshold_pps": float(thr.iloc[-1]) if len(thr) else None,
-           "attack_t_s": attack_t, "blocked": {}, "false_blocks": 0,
+           "attack_t_s": attack_t, "blocked": {}, "false_blocks": 0, "attackers": list(plan),
            "client_ping": ping_loss(d)}
     for _, r in drops.iterrows():
         entry = {"drop_sent_t_s": float(r.t)}
         if attack_t is not None:
-            entry["detection_time_s"] = round(float(r.t) - attack_t, 2)
+            onset = attack_t + float(plan.get(r.src, {}).get("start_offset_s", 0))
+            entry["detection_time_s"] = round(float(r.t) - onset, 2)
         c = conf[conf.src == r.src]
         if len(c):
             m = re.search(r"barrier_ms=([0-9.]+)", str(c.iloc[0].detail))
             if m:
                 entry["barrier_ms"] = float(m.group(1))
         res["blocked"][r.src] = entry
-        if r.src in protected:
+        legit = (r.src not in plan) if plan else (r.src in protected)
+        if legit:
             res["false_blocks"] += 1
     return res, sm, drops
 
@@ -99,7 +106,7 @@ def main():
         print("no drop rules installed")
     for h, p in res["client_ping"].items():
         print(f"{h} ping: loss {p['loss_pct']}%, avg rtt {p['rtt_avg_ms']} ms, max {p['rtt_max_ms']} ms")
-    print("false blocks (drop rules on protected hosts):", res["false_blocks"])
+    print("false blocks (drop rules on hosts that were not attacking):", res["false_blocks"])
     json.dump(res, open(os.path.join(d, "summary.json"), "w"), indent=2)
     try:
         import matplotlib; matplotlib.use("Agg")

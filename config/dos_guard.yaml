@@ -9,4 +9,4 @@ prio_drop: 100
 prio_fwd: 10
 prio_miss: 0
 log_dir: results
-protected: ["10.0.0.1", "10.0.0.4"]   # legit client and target are never blocked
+protected: ["10.0.0.4"]   # the target only: its own replies must never be flagged. Every other host can be an attacker

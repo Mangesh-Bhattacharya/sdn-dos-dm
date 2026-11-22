@@ -1,6 +1,4 @@
-# dos_guard parameters for topology B (three attackers, two legitimate clients).
-# Identical to config/dos_guard.yaml except for the protected list: the second
-# client h6 must never be blocked either, or test 8 cannot show "0 clients blocked".
+# dos_guard parameters for topology B. Identical to config/dos_guard.yaml.
 poll_interval_s: 1.0        # flow and port stats polling
 baseline_s: 30              # learning window before detection starts
 sigma_mult: 3.0             # T = max(mean + 3*sigma, floor_pps)
@@ -11,4 +9,4 @@ prio_drop: 100
 prio_fwd: 10
 prio_miss: 0
 log_dir: results
-protected: ["10.0.0.1", "10.0.0.4", "10.0.0.6"]   # both legit clients and the target
+protected: ["10.0.0.4"]   # the target only: its own replies must never be flagged. Every other host can be an attacker

@@ -28,3 +28,20 @@ def test_detection_time_uses_controller_epoch():
         assert s["blocked"]["10.0.0.2"]["barrier_ms"] == 4.0
         assert s["false_blocks"] == 0
         assert s["client_ping"]["h1"]["loss_pct"] == 1.0
+
+
+def test_attackers_json_sets_onset_per_source_and_false_blocks():
+    with tempfile.TemporaryDirectory() as d:
+        make_run(d)
+        # h3 starts 5 s after h1; h1 (a client host) is an attacker this run, 10.0.0.6 never was
+        open(os.path.join(d, "events.csv"), "a").write(
+            "44.0,drop_sent,10.0.0.1,hard_timeout=60\n45.0,drop_sent,10.0.0.6,hard_timeout=60\n")
+        json.dump({"scenario": "custom", "target": "10.0.0.4", "seed": None, "stagger_s": 5,
+                   "attackers": [{"name": "h1", "ip": "10.0.0.1", "start_offset_s": 0.0},
+                                 {"name": "h2", "ip": "10.0.0.2", "start_offset_s": 0.0}]},
+                  open(os.path.join(d, "attackers.json"), "w"))
+        subprocess.run([sys.executable, os.path.join(ROOT, "analysis", "analyze.py"), d],
+                       check=True, capture_output=True)
+        s = json.load(open(os.path.join(d, "summary.json")))
+        assert s["false_blocks"] == 1                      # only 10.0.0.6
+        assert s["blocked"]["10.0.0.1"]["detection_time_s"] == 4.0

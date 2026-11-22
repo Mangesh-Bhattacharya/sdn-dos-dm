@@ -91,3 +91,30 @@ def test_burst_of_queued_replies_does_not_inflate_rate():
         hits += d.update(now, dict(st))
         now += 0.001
     assert hits == []
+
+
+import itertools
+
+
+def _run_flood(order, gap=0):
+    """Baseline with light traffic from every host, then the hosts in `order` flood."""
+    d = Detector(baseline_s=30, k=3)
+    hosts = ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.5", "10.0.0.6"]
+    cnt = {h: 0 for h in hosts}
+    flagged = []
+    for t in range(0, 70):
+        for h in hosts:
+            cnt[h] += 5
+        for i, h in enumerate(order):
+            if t >= 35 + i * gap:
+                cnt[h] += 2000
+        flagged += [s for s, _, _ in d.update(float(t), dict(cnt))]
+    return flagged
+
+
+def test_any_source_is_detected_in_any_order():
+    pool = ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.5", "10.0.0.6"]
+    for n in (1, 2, 3):
+        for order in itertools.permutations(pool, n):
+            for gap in (0, 5):
+                assert sorted(_run_flood(order, gap)) == sorted(order), (order, gap)
