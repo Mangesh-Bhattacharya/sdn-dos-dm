@@ -212,16 +212,35 @@ sudo ./scripts/run_demo.sh <scenario> [kernel|user] [A|B]
 | `dual` | A | h2 and h3 flood h4 together. | design T-04 |
 | `mixed` | A | `dual` flood with an h1 iperf running through it. | design T-05, workbook test 6 |
 | `triple` | **B** | h2, h3 and h5 flood at once; h1 and h6 must stay unblocked. | **workbook tests 8, 23** |
+| `custom` | A or B | Exactly the hosts you name in `ATTACKERS`, in that order. | design T-02 to T-04, T-12 |
 
 `triple` selects topology B automatically. To run any other scenario on topology B, pass the
 profile: `sudo ./scripts/run_demo.sh dual kernel B`.
 
+### The attacking source is a run-time input
+
+Only the target (h4) is fixed. Any other host can be the attacker, in any order, and the
+controller treats every source the same way. The instructor can name the source on the day:
+
+```bash
+sudo ATTACKERS=h3 ./scripts/run_demo.sh custom kernel A              # one host, h3
+sudo ATTACKERS=h3,h2 STAGGER_S=6 ./scripts/run_demo.sh custom kernel A   # h3 first, h2 six seconds later
+sudo ATTACKERS=h1 ./scripts/run_demo.sh custom kernel A              # even the "client" host
+sudo ATTACKERS=random SEED=7 ./scripts/run_demo.sh dual kernel B     # two random hosts, seed is logged
+```
+
+Each run writes `attackers.json` (who attacked, in what order, with what delay) and `target.pcap`
+(tcpdump on the switch port facing h4, started by the scenario script). `analyze.py` uses
+`attackers.json` to compute per-source detection time and to count a block of any non-attacking
+host as a false block.
+
 **What you should see.** 30 s learning window, in which the controller records packets per second
 for every source and sets `T = max(mean + 3*sigma, 50)`. Then the flood starts. After `k = 3`
-consecutive samples above T, the controller installs a drop rule matching that source to h4 at
+consecutive samples above T, the controller installs a drop rule matching that source address at
 priority 100 with an empty action list and a 60 s hard timeout, sends an OpenFlow barrier request,
-and logs `drop_confirmed` when the switch acknowledges it. Clients and the target are in the
-`protected` list and are never blocked. When the timeout expires the source is evaluated again.
+and logs `drop_confirmed` when the switch acknowledges it. Only the target is in the `protected`
+list (its own SYN-ACK replies would otherwise look like an attack); every other host can be
+blocked. When the timeout expires the source is evaluated again.
 
 Watch the flow table live from a second terminal:
 
@@ -231,6 +250,10 @@ Watch the flow table live from a second terminal:
 
 A priority-100 rule with `actions=drop` matching only the attacker's address is the evidence for
 workbook test 12.
+
+A legitimate host that sends above T is blocked like any other source (a TCP iperf at 10 Mbit/s is
+about 900 packets per second). The `mixed` scenario therefore uses a light UDP iperf (about 35
+packets per second). State this limit if asked.
 
 ### Optional two-VM variant (VM-B)
 
@@ -300,6 +323,7 @@ cp results/lab_versions.txt ~/Documents/team7-evidence/
 |---|---|
 | `setup_check_ok.png` | end of `setup_lab.py --check` |
 | `pingall_0pct.png` | `pingall` showing 0% dropped |
+| `target_pcap.png` | Wireshark open on `target.pcap`: packets per second at h4 before and after the drop rule |
 | `flows_before_attack.png` | `show_flows.sh` before the flood: priority 10 and 0 rules only |
 | `flows_after_drop.png` | after detection: `priority=100 ... nw_src=<attacker> actions=drop` |
 | `events_csv.png` | `events.csv` with `detected`, `drop_sent`, `drop_confirmed` |
@@ -326,7 +350,7 @@ into `run_config.yaml` automatically, so the evidence travels with the result.
 | `sigma_mult`, `floor_pps` | `T = max(mean + sigma_mult*sigma, floor_pps)` | 3.0, 50 |
 | `k` | consecutive samples above T before blocking | 3 |
 | `drop_hard_timeout_s` | how long a drop rule lives before re-evaluation | 60 |
-| `protected` | addresses that are never blocked | clients and target |
+| `protected` | addresses that are never blocked | the target only |
 
 Detection time cannot be shorter than about `k * poll_interval_s`. That is the prediction to state
 before the run and then check against the measurement — objective O3 in the design document.

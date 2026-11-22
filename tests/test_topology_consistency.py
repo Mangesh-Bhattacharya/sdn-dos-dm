@@ -61,21 +61,17 @@ def test_loader_rejects_an_unknown_profile(tmp_path):
         load(str(p))
 
 
-def test_protected_hosts_are_clients_and_target():
-    a = yaml.safe_load(open(os.path.join(ROOT, "config", "dos_guard.yaml")))
-    assert a["protected"] == [DESIGN_HOSTS["h1"], DESIGN_HOSTS["h4"]]
-    b = yaml.safe_load(open(os.path.join(ROOT, "config", "dos_guard_b.yaml")))
-    # every client and the target in profile B, and no attacker
-    expect = sorted(PROFILES["B"][n] for n, r in ROLES["B"].items() if r in ("client", "target"))
-    assert sorted(b["protected"]) == expect
-    assert not set(b["protected"]) & {PROFILES["B"][n] for n, r in ROLES["B"].items() if r == "attacker"}
+def test_only_the_target_is_protected():
+    for name in ("dos_guard.yaml", "dos_guard_b.yaml"):
+        c = yaml.safe_load(open(os.path.join(ROOT, "config", name)))
+        assert c["protected"] == [DESIGN_HOSTS["h4"]], name
 
 
-def test_configs_agree_on_everything_except_the_protected_list():
+def test_configs_are_identical():
     a = yaml.safe_load(open(os.path.join(ROOT, "config", "dos_guard.yaml")))
     b = yaml.safe_load(open(os.path.join(ROOT, "config", "dos_guard_b.yaml")))
-    assert {k: v for k, v in a.items() if k != "protected"} == \
-           {k: v for k, v in b.items() if k != "protected"}
+    assert a == b
+
 
 
 def test_no_stray_host_ips_in_code():

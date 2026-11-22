@@ -11,7 +11,7 @@ Each requirement in the course document "MITS 5200G Final Project Instructions" 
 | 5 | External controller, written in a language suited to it | `controller/dos_guard.py` (Python, os-ken or Ryu) | Done |
 | 6 | Run-time environment that shows the objective in action | `scripts/run_demo.sh` scenarios baseline, single, dual, mixed, triple | Done on container, VM runs pending |
 | 7 | Traffic generation with iperf or Linux tools | iperf, ping, hping3 in `scripts/scenario.py` | Done |
-| 8 | Group deliverable 1: design document with topologies, controller, external applications, test plan | Design document; topology files `topology/*.yaml` | Done, divergence note below |
+| 8 | Group deliverable 1: design document with topologies, controller, external applications, test plan | `docs/Team7_Topic7_High_Level_Design_Rev2.docx` (Revision 2); topology files `topology/*.yaml` | Done. Revision 1 scored 4/10: see the feedback table below |
 | 9 | Group deliverable 2: topology files and script code, without the Mininet VM | This repository (no VM image committed) | Done |
 | 10 | Group deliverable 3: PowerPoint for presentation day | Team task, not in this repository | Open |
 | 11 | AI Usage Log as a separate file | `docs/AI_USAGE_LOG.md` (and the AI Log sheet in the tracker) | Partial: each member must complete their own entries |
@@ -34,3 +34,14 @@ Disclose these to the instructor rather than letting them surface in Q and A.
 - `analyze.py` output and `pps.png` for each scenario, five repeats for the key runs
 - Screenshots listed in the evidence section of `docs/SETUP_GUIDE.md`
 - Own AI Usage Log entries with prompt, how the output was used and how it was verified
+
+## Instructor feedback on the design (Attempt 1, 22 November 2026, 4/10)
+
+| # | Comment | What was wrong | Change made | Where |
+|---|---|---|---|---|
+| 1 | Identifiers such as R-05, R-10, T33 indicate AI use not captured in the AI statement | True: the tracker was AI-drafted and the statement said only "Entry 1" | Full disclosure in the AI statement and in the log; every member logs their own use | design Section 12, `docs/AI_USAGE_LOG.md`, AI Log sheet |
+| 2 | How are tcpdump, Wireshark, pandas, matplotlib integrated into the controller? | They were listed with no role | Stated plainly: outside the control loop. tcpdump is now started by `scenario.py` and writes `target.pcap`; `analyze.py` runs at the end of `run_demo.sh` | design Section 4, `scripts/scenario.py` |
+| 3 | Where are statistics collected? Is all traffic sent to the controller? | Not stated | Switch keeps per-flow counters, controller polls them; only table-miss first packets reach the controller. Spoofed random sources are a stated limit | design Section 3.1 |
+| 4 | Attack source must not be fixed; mitigation must not be fixed per source | Real defect: h1 was on the `protected` list and the scenario always fired h2 then h3 | `protected` is the target only; `ATTACKERS`, `random` and `STAGGER_S` select the sources; unit test over every order; `attackers.json` drives the false-block count | `controller/dos_guard.py`, `config/*.yaml`, `scripts/scenario.py`, `analysis/analyze.py`, `tests/` |
+
+Known limit created by comment 4: a legitimate host above the threshold T is blocked like any other source. The legitimate-flow test uses a light UDP stream below T.
