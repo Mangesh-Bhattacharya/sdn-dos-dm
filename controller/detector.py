@@ -9,11 +9,12 @@ import math
 
 
 class Detector:
-    def __init__(self, baseline_s=30, sigma_mult=3.0, floor_pps=50.0, k=3):
+    def __init__(self, baseline_s=30, sigma_mult=3.0, floor_pps=50.0, k=3, min_dt=0.5):
         self.baseline_s = baseline_s
         self.sigma_mult = sigma_mult
         self.floor_pps = floor_pps
         self.k = k
+        self.min_dt = min_dt               # ignore samples closer together than this (s)
         self.t0 = None
         self.threshold = None
         self._base = []                    # aggregate per-source pps samples
@@ -44,11 +45,18 @@ class Detector:
         rates = {}
         for src, pkts in counters.items():
             prev = self._last.get(src)
-            self._last[src] = (now, pkts)
             if prev is None:
+                self._last[src] = (now, pkts)
                 continue
             dt = now - prev[0]
-            if dt <= 0 or pkts < prev[1]:
+            # A starved controller processes queued stats replies back to back.
+            # Dividing a multi-second packet delta by a millisecond gap gives an
+            # absurd rate and a false block, so too-close samples are skipped and
+            # the earlier timestamp is kept (the next sample averages over the gap).
+            if dt < self.min_dt:
+                continue
+            self._last[src] = (now, pkts)
+            if pkts < prev[1]:
                 continue
             rates[src] = (pkts - prev[1]) / dt
         if not self.baseline_done:

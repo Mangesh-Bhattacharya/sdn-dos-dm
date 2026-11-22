@@ -73,3 +73,21 @@ def test_counter_reset_ignored():
     run_baseline(d, {})
     d.update(100, {"10.0.0.2": 1000})
     assert d.update(101, {"10.0.0.2": 5}) == []
+
+
+def test_burst_of_queued_replies_does_not_inflate_rate():
+    """Controller starved for 4 s, then replies arrive 1 ms apart (seen in a real run).
+    A legitimate 20 pps host must not be flagged."""
+    d = Detector(baseline_s=5, floor_pps=50, k=3)
+    st = {}
+    t = run_baseline(d, st)
+    hits = []
+    now = t + 1
+    st["10.0.0.5"] = st.get("10.0.0.5", 0) + 20
+    hits += d.update(now, dict(st))
+    now += 4.0                      # starvation gap
+    for _ in range(6):              # backlog processed back to back
+        st["10.0.0.5"] += 80        # 80 packets over 4 s = 20 pps
+        hits += d.update(now, dict(st))
+        now += 0.001
+    assert hits == []

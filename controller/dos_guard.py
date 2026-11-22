@@ -91,7 +91,8 @@ class DosGuard(_Base):
         self.mac_to_port = {}
         self.datapaths = {}
         self.det = Detector(self.cfg["baseline_s"], self.cfg["sigma_mult"],
-                            self.cfg["floor_pps"], self.cfg["k"])
+                            self.cfg["floor_pps"], self.cfg["k"],
+                            min_dt=0.5 * self.cfg["poll_interval_s"])
         self.log = Logger(self.cfg["log_dir"])
         self.blocked = {}            # src ip -> (t_installed, xid of barrier)
         self.pending_barrier = {}    # xid -> (src, t_flow_mod)
@@ -177,8 +178,11 @@ class DosGuard(_Base):
         for src, pkts in counters.items():
             prev = self._prev_pkts.get(src, (None, None))
             pps = 0.0
-            if prev[0] is not None and t > prev[0] and pkts >= prev[1]:
-                pps = (pkts - prev[1]) / (t - prev[0])
+            if prev[0] is not None:
+                if t - prev[0] < self.det.min_dt:
+                    continue          # queued reply burst, see Detector.update
+                if pkts >= prev[1]:
+                    pps = (pkts - prev[1]) / (t - prev[0])
             self._prev_pkts[src] = (t, pkts)
             self.log.sample(t - self.t0, src, pkts, pps, self.det.threshold)
         flagged = self.det.update(t, counters)
