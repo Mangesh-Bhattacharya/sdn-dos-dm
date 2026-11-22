@@ -99,6 +99,8 @@ class DosGuard(_Base):
         self._last_rates = {}
         self._prev_pkts = {}
         self.t0 = time.time()
+        # Wall-clock anchor so analysis can line controller time up with attack_start.txt
+        self.log.event(0.0, "controller_start", detail=f"epoch={self.t0:.3f}")
         self.monitor_thread = hub.spawn(self._monitor)
 
     def now(self):

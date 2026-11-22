@@ -81,6 +81,8 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 
 - Done: design document, tracker, repository, first implementation of all five controller modules, topology loader, scenario runner, analysis script, VM provisioning and setup guide.
 - Verified so far: detector unit tests and an end to end smoke run in a Linux container (userspace OVS). Not yet verified on the team VMs.
+- Fixed: flow-stats replies queued behind a busy controller no longer inflate the per-source rate (`min_dt` guard, regression test).
+- Compliance with the course instructions is tracked in `docs/INSTRUCTIONS_COMPLIANCE.md`.
 - Next: each member builds the lab from `docs/SETUP_GUIDE.md`, runs the scenarios, and records versions and results in the tracker.
 - Planned: baseline runs and threshold tuning, five repeats of the key tests, results tables and graphs, demo rehearsals, final package.
 - Every use of an AI tool is recorded in the AI Usage Log. AI is not used in the live demo, the Q and A or the individual reports.
@@ -91,11 +93,11 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 controller/   dos_guard.py (Ryu or os-ken app), detector.py (pure Python)
 config/       dos_guard.yaml (topology A), dos_guard_b.yaml (topology B)
 topology/     topic7.yaml (profile A), topic7_b.yaml (profile B), build_topology.py
-scripts/      setup_lab.py, osken_manager.py, run_demo.sh, cleanup.sh, show_flows.sh, scenario.py
-analysis/     analyze.py
-tests/        test_detector.py, test_topology_consistency.py
+scripts/      setup_lab.py, osken_manager.py, run_demo.sh, cleanup.sh, show_flows.sh, scenario.py, package.sh
+analysis/     analyze.py, report_numbers.py
+tests/        test_detector.py, test_analysis.py, test_topology_consistency.py
 vm/           Vagrantfile, provision scripts
-docs/         SETUP_GUIDE.md, img/
+docs/         SETUP_GUIDE.md, INSTRUCTIONS_COMPLIANCE.md, AI_USAGE_LOG.md, img/
 ```
 
 ## Quick start
@@ -105,7 +107,7 @@ See `docs/SETUP_GUIDE.md` for the step-by-step VM setup. On a fresh Ubuntu 26.04
 ```
 git clone https://github.com/Mangesh-Bhattacharya/sdn-dos-dm.git && cd sdn-dos-dm
 sudo python3 scripts/setup_lab.py          # installs and verifies the lab, prints the version table
-python3 -m pytest -q tests                 # expect 15 passed
+python3 -m pytest -q tests                 # expect all tests to pass
 sudo ./scripts/run_demo.sh dual            # baseline | single | dual | mixed | triple
 sudo ./scripts/run_demo.sh triple          # three attackers, selects topology B automatically
 ```
