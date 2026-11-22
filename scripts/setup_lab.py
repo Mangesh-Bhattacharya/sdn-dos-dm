@@ -13,8 +13,9 @@ What it installs
     python3-yaml, python3-pandas, python3-matplotlib, python3-pytest, git
     plus a controller runtime:
       Ubuntu 24.04+  os-ken from apt. Ryu is unmaintained and will not build on
-                     Python 3.12 or newer, so osken-manager is the only runtime
-                     here. controller/dos_guard.py imports either library.
+                     Python 3.12 or newer. os-ken 4.x is a library only and
+                     ships no manager binary, so scripts/osken_manager.py is
+                     the launcher. controller/dos_guard.py imports either library.
       Ubuntu 22.04-  Ryu 4.34 in /opt/ryu-env with the pinned eventlet, which is
                      the combination named in the high-level design document.
 
@@ -29,6 +30,7 @@ Nothing here touches any network outside the VM.
 import argparse
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -143,9 +145,20 @@ def verify():
         _, out = sh([tool, flag], check=False)
         record(True, tool, out.splitlines()[0][:70] if out else path)
 
+    # os-ken 4.x is a library only: it ships no osken-manager binary and no
+    # os_ken.cmd module, so scripts/osken_manager.py is the launcher.
     mgr = shutil.which("osken-manager") or shutil.which("ryu-manager")
-    record(bool(mgr), "controller manager", mgr or
-           "neither osken-manager nor ryu-manager found")
+    launcher = os.path.join(ROOT, "scripts", "osken_manager.py")
+    if mgr:
+        record(True, "controller manager", mgr)
+    elif os.path.exists(launcher):
+        rc, out = sh([sys.executable, launcher, "--help"], check=False, quiet=True)
+        record(rc == 0, "controller manager",
+               "scripts/osken_manager.py (os-ken has no manager binary)" if rc == 0
+               else f"launcher present but failed: {out.splitlines()[-1][:60] if out else ''}")
+    else:
+        record(False, "controller manager",
+               "no manager binary and scripts/osken_manager.py is missing")
 
     lib = None
     for name in ("os_ken", "ryu"):
@@ -162,10 +175,18 @@ def verify():
     record(rc == 0, "openvswitch-switch running",
            "" if rc == 0 else "start it with: sudo systemctl start openvswitch-switch")
 
-    # OpenFlow 1.3 support, which the design requires
+    # OpenFlow 1.3 support, which the design requires. ovs-ofctl reports a
+    # range as "OpenFlow versions 0x1:0x6", meaning OF1.0 through OF1.5;
+    # OF1.3 is wire version 0x4, so the test is whether 4 falls in the range.
     _, out = sh(["ovs-ofctl", "--version"], check=False, quiet=True)
-    record("OpenFlow13" in out or "0x04" in out or "1.3" in out, "OVS speaks OpenFlow 1.3",
-           out.splitlines()[-1][:70] if out else "")
+    m = re.search(r"OpenFlow versions\s+0x([0-9a-f]+):0x([0-9a-f]+)", out, re.I)
+    if m:
+        lo, hi = int(m.group(1), 16), int(m.group(2), 16)
+        record(lo <= 0x4 <= hi, "OVS speaks OpenFlow 1.3",
+               f"supports wire versions 0x{lo:x}-0x{hi:x} (OF1.3 = 0x4)")
+    else:
+        record(None, "OVS speaks OpenFlow 1.3",
+               f"could not parse version output: {out.splitlines()[-1][:50] if out else 'empty'}")
 
     # kernel datapath: if absent, Mininet needs --datapath user
     rc, _ = sh(["modprobe", "openvswitch"], check=False, quiet=True)

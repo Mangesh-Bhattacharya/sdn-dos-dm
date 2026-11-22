@@ -17,7 +17,8 @@ apt-get install -y python3-pip python3-venv python3-dev python3-yaml build-essen
 
 if [ "$MAJOR" -ge 24 ]; then
   apt-get install -y python3-os-ken || pip3 install --break-system-packages os-ken
-  echo "controller runtime: os-ken, start with: osken-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py"
+  echo "controller runtime: os-ken (library only, no manager binary)."
+  echo "start with: python3 scripts/osken_manager.py --ofp-tcp-listen-port 6653 controller/dos_guard.py"
 else
   python3 -m venv /opt/ryu-env
   /opt/ryu-env/bin/pip install --quiet "setuptools<58" wheel "eventlet==0.30.2" ryu==4.34 pyyaml pytest

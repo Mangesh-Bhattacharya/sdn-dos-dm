@@ -32,6 +32,7 @@ apt-get install -y "linux-modules-extra-$(uname -r)" 2>/dev/null || \
 
 echo "Mininet: $(mn --version)"
 echo "OVS:     $(ovs-vsctl --version | head -1)"
-echo "Manager: $(command -v osken-manager || command -v ryu-manager || echo NONE)"
+echo "Library: $(python3 -c 'import os_ken,importlib.metadata as m;print("os-ken", m.version("os-ken"))' 2>/dev/null || echo NONE)"
+echo "Launcher: scripts/osken_manager.py (os-ken 4.x ships no manager binary)"
 echo "Topology A hosts: h1 10.0.0.1 client, h2 10.0.0.2 attacker, h3 10.0.0.3 attacker, h4 10.0.0.4 target."
 echo "Topology B adds:  h5 10.0.0.5 attacker, h6 10.0.0.6 client. Controller on 127.0.0.1:6653 by default."
