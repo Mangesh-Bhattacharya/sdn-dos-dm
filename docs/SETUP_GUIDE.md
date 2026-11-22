@@ -57,8 +57,15 @@ imports whichever is present, so **no controller code changes** — only the com
 
 | Release | Runtime | Command |
 |---|---|---|
-| Ubuntu 24.04 / 25.10 / **26.04** | os-ken (apt) | `osken-manager` |
+| Ubuntu 24.04 / 25.10 / **26.04** | os-ken (apt) | `python3 scripts/osken_manager.py` |
 | Ubuntu 22.04 and older | Ryu 4.34 in a venv, pinned `eventlet==0.30.2` | `ryu-manager` |
+
+One wrinkle worth knowing, because it will come up in the demo Q&A: os-ken 4.x is packaged for
+OpenStack Neutron as a **library only**. It ships no `osken-manager` binary, no `os_ken.cmd`
+module and no console-script entry point, so unlike Ryu there is nothing on PATH to start an
+application with. `scripts/osken_manager.py` in this repo is that missing launcher — it registers
+the same command-line options `ryu-manager` did and hands the app list to
+`os_ken.base.app_manager`. `run_demo.sh` picks it automatically, so you rarely type it directly.
 
 This closes risk R-01 in the tracker ("Ryu may not install or run on a newer Python"), and it is
 one of the things to be ready to explain in the demo: the design proposed Ryu, testing showed Ryu
@@ -135,7 +142,8 @@ mininet> exit
 
 `pingall` only passes once the controller is running, because the switch has no flows of its own.
 If it fails, run the full demo below, which starts the controller for you, or start
-`osken-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py` in a second terminal first.
+`python3 scripts/osken_manager.py --ofp-tcp-listen-port 6653 controller/dos_guard.py` in a second
+terminal first.
 
 Then clean up: `sudo ./scripts/cleanup.sh`
 
@@ -180,7 +188,7 @@ workbook test 12.
 
 ```bash
 # on VM-B
-osken-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py
+python3 scripts/osken_manager.py --ofp-tcp-listen-port 6653 controller/dos_guard.py
 # on VM-A
 sudo CONTROLLER_IP=192.168.56.11 SCEN=dual TOPO=topology/topic7.yaml \
      python3 topology/build_topology.py --script scripts/scenario.py
@@ -244,7 +252,8 @@ before the run and then check against the measurement — objective O3 in the de
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `osken-manager: command not found` | os-ken not installed | `sudo apt install python3-os-ken`, or re-run `sudo python3 scripts/setup_lab.py` |
+| `osken-manager: command not found` | **Expected.** os-ken 4.x ships no manager binary | Use `python3 scripts/osken_manager.py`, or just `run_demo.sh`, which selects it for you |
+| `ModuleNotFoundError: No module named 'os_ken'` | controller library not installed | `sudo apt install python3-os-ken`, or re-run `sudo python3 scripts/setup_lab.py` |
 | `pip install ryu` fails on Ubuntu 26.04 | Ryu does not support Python 3.12+ | Use os-ken. See section 2. This is expected, not a broken VM. |
 | `Generic Netlink family 'ovs_datapath' does not exist` | OVS kernel module absent | Run with the userspace datapath: `sudo ./scripts/run_demo.sh single user` |
 | `pingall` shows 100% dropped | Controller not running, so the switch has no flows | Start the controller, or use `run_demo.sh`, which starts it for you |

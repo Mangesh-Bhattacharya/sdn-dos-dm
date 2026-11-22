@@ -52,7 +52,7 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 - VM-A sdn-lab: Ubuntu 26.04 LTS with Mininet, Open vSwitch, os-ken, hping3, iperf and tcpdump. Default is everything on this one VM. Build it with `sudo python3 scripts/setup_lab.py`.
 - VM-B ryu-ctl: optional controller-only VM on a host-only network.
 - VM-C fallback: Ubuntu 22.04 LTS, used only to reproduce the exact Ryu 4.34 runtime named in the design document.
-- **Controller runtime.** The design proposed Ryu. Ryu is unmaintained and does not build on Python 3.12 or newer, and Ubuntu 26.04 ships only Python 3.14, so the lab runs on **os-ken**, the maintained OpenStack fork already named as the design's fallback (risk R-01). `controller/dos_guard.py` imports either library, so no controller code changed: `osken-manager` replaces `ryu-manager`.
+- **Controller runtime.** The design proposed Ryu. Ryu is unmaintained and does not build on Python 3.12 or newer, and Ubuntu 26.04 ships only Python 3.14, so the lab runs on **os-ken**, the maintained OpenStack fork already named as the design's fallback (risk R-01). `controller/dos_guard.py` imports either library, so no controller code changed. os-ken 4.x is a library only and ships no manager binary, so `scripts/osken_manager.py` is the launcher that replaces `ryu-manager`; `run_demo.sh` selects it automatically.
 - VirtualBox or VMware on each member's computer. Snapshots: clean-install, baseline-working, demo-ready.
 
 ## Tools used and who owns them
@@ -91,7 +91,7 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 controller/   dos_guard.py (Ryu or os-ken app), detector.py (pure Python)
 config/       dos_guard.yaml (topology A), dos_guard_b.yaml (topology B)
 topology/     topic7.yaml (profile A), topic7_b.yaml (profile B), build_topology.py
-scripts/      setup_lab.py, run_demo.sh, cleanup.sh, show_flows.sh, scenario.py
+scripts/      setup_lab.py, osken_manager.py, run_demo.sh, cleanup.sh, show_flows.sh, scenario.py
 analysis/     analyze.py
 tests/        test_detector.py, test_topology_consistency.py
 vm/           Vagrantfile, provision scripts
