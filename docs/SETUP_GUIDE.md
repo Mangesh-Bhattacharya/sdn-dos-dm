@@ -161,6 +161,7 @@ network:
    If the switch never connects, `sudo ufw allow 6653/tcp` on VM-B.
 
 These 192.168.56.x addresses are lab convenience only. The experiment hosts stay h1 to h4 on 10.0.0.0/24.
+If your host-only network (VMnet1) uses another subnet, for example 192.168.32.0/24, the 192.168.56.x static addresses still work between VM-A and VM-B, because both adapters sit on the same virtual switch. Only your Windows host cannot reach them, and the project does not need that. The interface names on 26.04 are usually `ens33` (NAT) and `ens34` (host-only); check with `ip -br a` before writing the netplan file.
 
 #### VM-C `fallback` (only if asked, reproduces the design's Ryu runtime)
 
