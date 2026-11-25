@@ -27,11 +27,14 @@ build_ryu_venv() {  # $1 = python interpreter to build the venv with
   local PY="$1"
   rm -rf /opt/ryu-env
   "$PY" -m venv /opt/ryu-env
-  # Ryu 4.34's setup.py needs old setuptools, and its sdist must be built with
-  # it, so pin first and disable build isolation so the pinned tools are used.
-  /opt/ryu-env/bin/python -m pip install --quiet "pip<24" "setuptools<58" wheel
-  /opt/ryu-env/bin/python -m pip install --quiet --no-build-isolation \
-      "eventlet==0.30.2" "ryu==4.34" pyyaml pytest
+  /opt/ryu-env/bin/python -m pip install --quiet --upgrade pip wheel
+  # Build isolation must stay ON: Ryu 4.34 uses pbr, which needs to run at build
+  # time to stamp the version. With --no-build-isolation pbr is absent and the
+  # sdist builds as 0.0.0, which pip then rejects. eventlet is pinned to the
+  # version the design names; the resolver builds Ryu in an isolated env and
+  # keeps eventlet 0.30.2 as the runtime dependency.
+  /opt/ryu-env/bin/python -m pip install --quiet \
+      "ryu==4.34" "eventlet==0.30.2" pyyaml pytest
   ln -sf /opt/ryu-env/bin/ryu-manager /usr/local/bin/ryu-manager
   echo "controller runtime: Ryu 4.34 on $("$PY" -V 2>&1)"
   echo "start with: ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py"
