@@ -110,7 +110,7 @@ docs/         SETUP_GUIDE.md, INSTRUCTIONS_COMPLIANCE.md, AI_USAGE_LOG.md, img/
 
 ## Quick start
 
-`docs/RUN_BOOK.md` is the end-to-end order of work: VMs, evidence runs, screenshots, report mapping and demo day. See `docs/SETUP_GUIDE.md` for the step-by-step VM setup. On a fresh Ubuntu 26.04 VM:
+`docs/REPORT_GUIDE_MANGESH.md` maps evidence to the individual report. `docs/RUN_BOOK.md` is the end-to-end order of work: VMs, evidence runs, screenshots, report mapping and demo day. See `docs/SETUP_GUIDE.md` for the step-by-step VM setup. On a fresh Ubuntu 26.04 VM:
 
 ```
 git clone https://github.com/Mangesh-Bhattacharya/sdn-dos-dm.git && cd sdn-dos-dm

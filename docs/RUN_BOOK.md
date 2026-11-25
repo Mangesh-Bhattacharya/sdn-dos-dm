@@ -242,7 +242,8 @@ evidence for:
 `docs/INDIVIDUAL_REPORT_GUIDE.md` takes this further: it walks every report section (a to e) with
 the exact screenshot, a caption to adapt, and the technical facts to put in your own words.
 
-`docs/INTERIM_REPORT_MANGESH.md` is a factual working draft of what was built, for checking
+`docs/REPORT_GUIDE_MANGESH.md` is the section-by-section map of your own work, screenshots and
+numbers. `docs/INTERIM_REPORT_MANGESH.md` is a factual working draft of what was built, for checking
 details against. It is not report prose and must not be submitted or lightly reworded.
 
 ---
