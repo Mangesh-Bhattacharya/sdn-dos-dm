@@ -27,13 +27,17 @@ build_ryu_venv() {  # $1 = python interpreter to build the venv with
   local PY="$1"
   rm -rf /opt/ryu-env
   "$PY" -m venv /opt/ryu-env
-  /opt/ryu-env/bin/python -m pip install --quiet --upgrade pip wheel
-  # Build isolation must stay ON: Ryu 4.34 uses pbr, which needs to run at build
-  # time to stamp the version. With --no-build-isolation pbr is absent and the
-  # sdist builds as 0.0.0, which pip then rejects. eventlet is pinned to the
-  # version the design names; the resolver builds Ryu in an isolated env and
-  # keeps eventlet 0.30.2 as the runtime dependency.
-  /opt/ryu-env/bin/python -m pip install --quiet \
+  # Ryu 4.34's sdist build is caught between two failures, so the build
+  # environment is pinned explicitly rather than left to pip:
+  #   * Modern setuptools (>=58) removed easy_install.get_script_args, which
+  #     Ryu's hooks.py calls at build time -> build error. Needs setuptools<58.
+  #   * Ryu uses pbr to stamp its version; if pbr is absent at build time the
+  #     sdist builds as 0.0.0 and pip rejects it. Needs pbr present.
+  # Pre-installing setuptools<58, wheel and pbr, then building with
+  # --no-build-isolation, gives a deterministic build that does not depend on
+  # whatever setuptools pip's isolated build would otherwise fetch.
+  /opt/ryu-env/bin/python -m pip install --quiet "pip<24" "setuptools<58" wheel pbr
+  /opt/ryu-env/bin/python -m pip install --quiet --no-build-isolation \
       "ryu==4.34" "eventlet==0.30.2" pyyaml pytest
   ln -sf /opt/ryu-env/bin/ryu-manager /usr/local/bin/ryu-manager
   echo "controller runtime: Ryu 4.34 on $("$PY" -V 2>&1)"
