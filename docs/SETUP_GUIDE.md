@@ -3,6 +3,8 @@
 Team 7, MITS 5200G, Ontario Tech University.
 Project: SDN-based denial of service detection and mitigation. Repository: <https://github.com/Mangesh-Bhattacharya/sdn-dos-dm>
 
+`docs/RUN_BOOK.md` is the order of work this guide fits into: VMs, evidence runs, screenshots, report mapping and demo day.
+
 **Every member builds this VM themselves.** The demo, the test runs and the evidence for your
 individual report all come out of it. Budget about 45 minutes the first time, most of it waiting
 on downloads.
