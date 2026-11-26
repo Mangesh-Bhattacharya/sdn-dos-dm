@@ -64,18 +64,18 @@ protected from blocking.
 
 ## Tools used and who owns them
 
-| Tool | Used for | Built and run by |
-|---|---|---|
-| Ubuntu 26.04 VM on VMware Workstation (22.04 fallback VM) | Reproducible lab every member builds and tests in | Mangesh |
-| Mininet, Open vSwitch (ovs-ofctl) | Topology, switch s1, flow table inspection | Mangesh |
-| os-ken (Ryu on 22.04 and older), Python 3 | Controller application (detection, mitigation, barrier confirmation, forwarding, statistics, logging) | Mangesh |
-| hping3 | Flood traffic from the attacker host(s) (own lab only) | Mangesh |
-| iperf, ping | Legitimate traffic and throughput, delay and loss measurement | Mangesh |
-| tcpdump, Wireshark | Packet capture and counter checks | Mangesh |
-| pandas, matplotlib | Analysis and graphs (`analysis/analyze.py`, `analysis/report_numbers.py`) | Mangesh |
-| pytest | Unit and consistency tests | Mangesh |
-| Git and GitHub | Shared repository and version control | Mangesh |
-| Spreadsheet tracker | Tasks, tests, risks, measurements, AI Usage Log | Mangesh |
+| Tool | Used for |
+|---|---|
+| Ubuntu 26.04 VM on VMware Workstation (22.04 fallback VM) | Reproducible lab every member builds and tests in |
+| Mininet, Open vSwitch (ovs-ofctl) | Topology, switch s1, flow table inspection |
+| os-ken (Ryu on 22.04 and older), Python 3 | Controller application (detection, mitigation, barrier confirmation, forwarding, statistics, logging) |
+| hping3 | Flood traffic from the attacker host(s) (own lab only) |
+| iperf, ping | Legitimate traffic and throughput, delay and loss measurement |
+| tcpdump, Wireshark | Packet capture and counter checks |
+| pandas, matplotlib | Analysis and graphs (`analysis/analyze.py`, `analysis/report_numbers.py`) |
+| pytest | Unit and consistency tests |
+| Git and GitHub | Shared repository and version control |
+| Spreadsheet tracker | Tasks, tests, risks, measurements, AI Usage Log |
 
 ## Team roles
 
