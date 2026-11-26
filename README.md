@@ -64,25 +64,29 @@ protected from blocking.
 
 ## Tools used and who owns them
 
-| Tool | Used for | Owner (per the design document) |
+| Tool | Used for | Built and run by |
 |---|---|---|
-| Ubuntu 26.04 VM on VMware Workstation (22.04 fallback VM) | Reproducible lab every member builds and tests in | Majak |
-| Mininet, Open vSwitch (ovs-ofctl) | Topology, switch s1, flow table inspection | Majak |
-| os-ken (Ryu on 22.04 and older), Python 3 | Controller application | Vignesh (forwarding, statistics, baseline, logger), Mangesh (detector, mitigator) |
-| hping3 | Flood traffic from h2 and h3 (own lab only) | Ali |
-| iperf, ping | Legitimate traffic and throughput, delay and loss measurement | Ali |
-| tcpdump, Wireshark | Packet capture and counter checks | Ali |
-| pandas, matplotlib | Analysis and graphs (`analysis/analyze.py`) | Ali |
+| Ubuntu 26.04 VM on VMware Workstation (22.04 fallback VM) | Reproducible lab every member builds and tests in | Mangesh |
+| Mininet, Open vSwitch (ovs-ofctl) | Topology, switch s1, flow table inspection | Mangesh |
+| os-ken (Ryu on 22.04 and older), Python 3 | Controller application (detection, mitigation, barrier confirmation, forwarding, statistics, logging) | Mangesh |
+| hping3 | Flood traffic from the attacker host(s) (own lab only) | Mangesh |
+| iperf, ping | Legitimate traffic and throughput, delay and loss measurement | Mangesh |
+| tcpdump, Wireshark | Packet capture and counter checks | Mangesh |
+| pandas, matplotlib | Analysis and graphs (`analysis/analyze.py`, `analysis/report_numbers.py`) | Mangesh |
 | pytest | Unit and consistency tests | Mangesh |
-| Git and GitHub | Shared repository and version control | Everyone |
-| Spreadsheet tracker | Tasks, tests, risks, measurements, AI Usage Log | Ali |
+| Git and GitHub | Shared repository and version control | Mangesh |
+| Spreadsheet tracker | Tasks, tests, risks, measurements, AI Usage Log | Mangesh |
 
 ## Team roles
+
+Roles as assigned in the design document:
 
 - Majak Aguer, Topology and Environment Lead: Mininet topology, VM build, Open vSwitch configuration, repository setup.
 - Vignesh Ganesan, Monitoring and Baseline Lead: forwarding module, flow-statistics collector, baseline, CSV logger.
 - Mangesh Bhattacharya, Detection and Mitigation Lead: detector, drop-rule installer, barrier, unblock logic.
 - Ali Aldhalimi, Testing, Measurement and Integration Lead: traffic and flood scripts, test matrix, analysis, demo script.
+
+In practice, all implementation, VM builds, testing, evidence collection and documentation in this repository were carried out by Mangesh Bhattacharya, across every role above. The commit history reflects this.
 
 ## Progress as a team
 
