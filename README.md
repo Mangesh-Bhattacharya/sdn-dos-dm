@@ -14,20 +14,25 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 
 | Host | IP | Role |
 |---|---|---|
-| h1 | 10.0.0.1 | Legitimate client |
-| h2 | 10.0.0.2 | Attack host A |
-| h3 | 10.0.0.3 | Attack host B |
+| h1 | 10.0.0.1 | Client in the default scenarios |
+| h2 | 10.0.0.2 | Attacker in the default scenarios |
+| h3 | 10.0.0.3 | Attacker in the default scenarios |
 | h4 | 10.0.0.4 | Target server |
 
+These roles are only what the stock scenarios do by default. **The attacking source is a run-time
+input, not a property of a host**: `ATTACKERS=h1`, `ATTACKERS=h3,h2` or `ATTACKERS=random` makes
+any host the attacker, and the controller treats every source identically. Only the target is
+protected from blocking.
+
 - Defined in `topology/topic7.yaml` (profile A). `build_topology.py` rejects any host IP or role that differs from the profile it declares, and re-checks every host after Mininet starts.
-- **Topology B** (`topology/topic7_b.yaml`) is the scale-out case for the three-attacker tests: it keeps h1 to h4 exactly as above and adds h5 `10.0.0.5` (attacker 3) and h6 `10.0.0.6` (second legitimate client), so a run on B is directly comparable with the same run on A. Its controller parameters are in `config/dos_guard_b.yaml`, which differs from topology A's only in protecting h6 as well.
+- **Topology B** (`topology/topic7_b.yaml`) is the scale-out case for the three-attacker tests: it keeps h1 to h4 exactly as above and adds h5 `10.0.0.5` (attacker 3) and h6 `10.0.0.6` (second legitimate client), so a run on B is directly comparable with the same run on A. Its controller parameters are in `config/dos_guard_b.yaml`. Both configs protect the target only.
 - The whole experiment runs inside the VM. No attack traffic leaves the machine.
 
 ## Architecture
 
 ![Controller architecture](docs/img/controller_architecture.png)
 
-- Control plane: one Ryu application, `controller/dos_guard.py`, with five modules.
+- Control plane: one controller application, `controller/dos_guard.py`, with five modules. It runs on os-ken (Ubuntu 24.04 and newer) or Ryu (22.04 and older) without code changes.
   - Forwarding: learning switch, one flow per source and destination pair so every source has its own packet counter.
   - Statistics: sends a flow-stats request every 1 s and converts counter differences to packets per second (PPS) per source.
   - Detector: learns a 30 s baseline, then flags a source whose PPS stays above the threshold T for k samples in a row. `controller/detector.py` holds this logic with no controller dependency, so it can be unit tested.
@@ -63,7 +68,7 @@ Use only in an isolated lab. The flood scripts must never target any other netwo
 |---|---|---|
 | Ubuntu 26.04 VM on VMware Workstation (22.04 fallback VM) | Reproducible lab every member builds and tests in | Majak |
 | Mininet, Open vSwitch (ovs-ofctl) | Topology, switch s1, flow table inspection | Majak |
-| Ryu (os-ken fallback), Python 3 | Controller application | Vignesh (forwarding, statistics, baseline, logger), Mangesh (detector, mitigator) |
+| os-ken (Ryu on 22.04 and older), Python 3 | Controller application | Vignesh (forwarding, statistics, baseline, logger), Mangesh (detector, mitigator) |
 | hping3 | Flood traffic from h2 and h3 (own lab only) | Ali |
 | iperf, ping | Legitimate traffic and throughput, delay and loss measurement | Ali |
 | tcpdump, Wireshark | Packet capture and counter checks | Ali |
@@ -105,7 +110,7 @@ docs/         SETUP_GUIDE.md, INSTRUCTIONS_COMPLIANCE.md, AI_USAGE_LOG.md, img/
 
 ## Quick start
 
-See `docs/SETUP_GUIDE.md` for the step-by-step VM setup. On a fresh Ubuntu 26.04 VM:
+`docs/REPORT_GUIDE_MANGESH.md` maps evidence to the individual report. `docs/RUN_BOOK.md` is the end-to-end order of work: VMs, evidence runs, screenshots, report mapping and demo day. See `docs/SETUP_GUIDE.md` for the step-by-step VM setup. On a fresh Ubuntu 26.04 VM:
 
 ```
 git clone https://github.com/Mangesh-Bhattacharya/sdn-dos-dm.git && cd sdn-dos-dm
