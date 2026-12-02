@@ -196,8 +196,16 @@ def main():
         import matplotlib; matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         fig, ax = plt.subplots(figsize=(8, 4))
-        for src, g in sm.groupby("src"):
+        # A spoofed flood creates thousands of one-packet sources; plot the 6 busiest
+        # sources by name and fold the rest into one line so the legend stays readable.
+        top = sm.groupby("src").pps.max().nlargest(6).index
+        for src, g in sm[sm.src.isin(top)].groupby("src"):
             ax.plot(g.t, g.pps, label=src)
+        rest = sm[~sm.src.isin(top)]
+        if len(rest):
+            agg = rest.groupby(rest.t.round()).pps.sum()
+            ax.plot(agg.index, agg.values, c="grey", alpha=.6,
+                    label=f"{rest.src.nunique()} other sources (sum)")
         if res["threshold_pps"]:
             ax.axhline(res["threshold_pps"], ls="--", c="k", label="threshold T")
         if res["attack_t_s"] is not None:
