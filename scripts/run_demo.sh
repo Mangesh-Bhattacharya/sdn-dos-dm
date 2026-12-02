@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command demo: controller + topology + scenario. Run from the repo root with sudo.
-#   sudo ./scripts/run_demo.sh [baseline|single|dual|triple|mixed] [kernel|user] [A|B]
+#   sudo ./scripts/run_demo.sh [baseline|single|dual|triple|mixed|spoof|custom] [kernel|user] [A|B]
 # The topology profile defaults to A, and to B automatically for the triple scenario.
 set -euo pipefail
 SCEN=${1:-single}; DP=${2:-kernel}; PROF=${3:-}

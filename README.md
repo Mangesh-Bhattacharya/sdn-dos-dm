@@ -40,7 +40,8 @@ The figure is the Rev. 2 architecture, revised after the instructor's feedback o
   - Detector: learns a 30 s baseline, then flags a source whose PPS stays above the threshold T for k samples in a row. `controller/detector.py` holds this logic with no controller dependency, so it can be unit tested.
   - Mitigator: installs a drop rule for the attacker, sends a barrier request to confirm it, and lets the rule expire so the source is re-evaluated.
   - Logger: writes `samples.csv` (every poll) and `events.csv` (detected, drop sent, drop confirmed, drop expired, port stats).
-- Data plane: Open vSwitch s1 with three flow priorities: 100 drop, 10 forward, 0 send to controller.
+- Spoofed-source defence: a second detector watches the Packet-In rate per ingress switch port (random spoofed sources make every packet a new flow, so each costs a Packet-In). A port above 100 Packet-Ins per second for k samples gets a port drop rule (priority 110, 60 s), confirmed by barrier. An OpenFlow meter on the table-miss rule caps Packet-Ins at 1000 per second, so the controller cannot be flooded meanwhile. The target's port is never blocked.
+- Data plane: Open vSwitch s1 with four flow priorities: 110 port drop, 100 source drop, 10 forward, 0 send to controller (metered).
 - Messages: Packet-In, Flow-Mod and flow-stats reply from the switch; flow-stats request, drop Flow-Mod and barrier from the controller.
 
 ### Detection logic
@@ -51,19 +52,19 @@ The figure is the Rev. 2 architecture, revised after the instructor's feedback o
 - MONITOR: poll flow stats, compute PPS per source.
 - SUSPECT: PPS above T for k = 3 samples in a row, otherwise the counter resets.
 - BLOCK: drop rule for that source address (priority 100, hard timeout 60 s), barrier, log. When the timeout expires the source is evaluated again.
-- Threshold: T = max(mean + 3 sigma, 50 pps). These are starting values to tune from measured baselines. Parameters live in `config/dos_guard.yaml`.
+- Threshold: T = max(mean + 3 sigma, 200 pps). The design started the floor at 50 pps; measured runs showed a legitimate iperf client bursting to 123 pps at start and stop (blocked as a false positive at 50), while floods run at about 20,000 pps, so the floor was raised to 200. Detection time is unchanged. Parameters live in `config/dos_guard.yaml`.
 - Only the target h4 is excluded (its own SYN-ACK replies would look like an attack). Any other host can be the attacker, in any order, and any host can be blocked. Set the attackers at run time with `ATTACKERS=h3,h2` or `ATTACKERS=random SEED=7`.
 
 ### Answers to the instructor's design feedback, as built
 
 | Comment | Answer | Where in the code |
 |---|---|---|
-| Where are statistics collected? Is all traffic sent to the controller? | On the switch. Each forward rule (priority 10, one per source and destination pair) keeps its own packet counter. The controller sends a flow-stats request every second and receives counters, not packets. Only the first packet of an unknown flow is sent to the controller (table-miss, priority 0); the flood itself is forwarded or dropped inside the switch. | `_packet_in`, `_monitor`, `_flow_stats` in `controller/dos_guard.py` |
+| Where are statistics collected? Is all traffic sent to the controller? | On the switch. Each forward rule (priority 10, one per source and destination pair) keeps its own packet counter. The controller sends a flow-stats request every second and receives counters, not packets. Only the first packet of an unknown flow is sent to the controller (table-miss, priority 0); the flood itself is forwarded or dropped inside the switch. An OpenFlow meter on the table-miss rule caps Packet-Ins at 1000 per second, so even a spoofed flood (every packet a new flow) cannot overload the controller, and a second detector blocks the port it comes from. | `_features`, `_packet_in`, `_monitor`, `_flow_stats`, `_detect_port` in `controller/dos_guard.py` |
 | How are tcpdump, Wireshark, pandas and matplotlib integrated? | They are deliberately outside the control loop, so a slow capture or plot can never delay a block. `scenario.py` starts tcpdump on the target's switch port and writes `target.pcap` (opened in Wireshark as ground truth). `run_demo.sh` calls `analysis/analyze.py` (pandas, matplotlib) after every run to compute detection time, false blocks and `pps.png` from `samples.csv`, `events.csv` and the pcap. | `scripts/scenario.py`, `scripts/run_demo.sh`, `analysis/analyze.py` |
 | The attack source must not be fixed; mitigation must not be fixed per source | The attacker set and order are run-time inputs (`ATTACKERS=h3,h1`, `ATTACKERS=random SEED=7`, `STAGGER_S`). The detector treats every source the same and the drop rule is built from whichever IP it flags. Only the target h4 is excluded. | `config/dos_guard.yaml` (`protected`), `scripts/scenario.py`, `tests/test_detector.py` |
 | AI usage not captured | Every AI use is in `docs/AI_USAGE_LOG.md`, one row per use. | `docs/AI_USAGE_LOG.md` |
 
-Known limits, stated up front: (1) a flood with spoofed random source addresses (`hping3 --rand-source`) looks like many new sources, so per-source detection does not catch it and each new address sends one Packet-In to the controller; (2) a legitimate host that exceeds T is blocked like any other source, because detection is source-agnostic. Both are discussed in `docs/RUN_BOOK.md`.
+Known limits, stated up front: (1) the spoofed-source defence blocks a whole ingress port, so if an attacker shared a port with legitimate hosts (a downstream switch) they would be blocked too; in this topology every host has its own port. (2) A legitimate host that stays above T is blocked like any other source, because detection is source-agnostic. Both are discussed in `docs/RUN_BOOK.md`.
 
 ### Lab environment
 
@@ -134,6 +135,7 @@ python3 -m pytest -q tests                 # expect all tests to pass
 sudo ./scripts/run_demo.sh dual            # baseline | single | dual | mixed | triple
 sudo ./scripts/run_demo.sh triple          # three attackers, selects topology B automatically
 sudo ATTACKERS=h3,h2 ./scripts/run_demo.sh custom   # any hosts, any order
+sudo ATTACKERS=h3 ./scripts/run_demo.sh spoof       # spoofed random sources: port block
 ```
 
 `run_demo.sh <scenario> [kernel|user] [A|B]` — the third argument forces a topology profile.

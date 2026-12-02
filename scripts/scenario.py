@@ -16,6 +16,9 @@ Scenarios:
   triple    : every attacker in the topology floods at once (test 8, topology B)
   mixed     : dual flood with a light client iperf running through it (collateral damage)
   custom    : exactly the hosts named in ATTACKERS
+  spoof     : one attacker floods with random spoofed source addresses (hping3 --rand-source).
+              Per-source detection cannot see it; the controller's Packet-In-rate detector
+              blocks the attacker's ingress port instead. Set SPOOF=1 to spoof in any scenario.
 """
 import os, random, shutil, subprocess, sys, time, json
 
@@ -58,7 +61,9 @@ def run(net):
     print(f"[{SCEN}] baseline {BASE}s")
     time.sleep(BASE)
 
-    how_many = {"baseline": 0, "single": 1, "dual": 2, "mixed": 2, "triple": len(attackers)}
+    how_many = {"baseline": 0, "single": 1, "dual": 2, "mixed": 2, "triple": len(attackers),
+                "spoof": 1}
+    spoof = SCEN == "spoof" or os.environ.get("SPOOF", "0") == "1"
     spec = os.environ.get("ATTACKERS", "").strip()
     if SCEN == "custom":
         if not spec or spec == "random":
@@ -100,16 +105,20 @@ def run(net):
 
     t_attack = time.time()
     open(f"{OUT}/attack_start.txt", "w").write(str(t_attack))
-    plan = [{"name": a.name, "ip": a.IP(), "start_offset_s": round(i * stagger, 1)}
+    # the switch port each attacker is plugged into, so analysis can check port blocks
+    plan = [{"name": a.name, "ip": a.IP(), "start_offset_s": round(i * stagger, 1),
+             "switch_port": sw.ports[a.connectionsTo(sw)[0][1]]}
             for i, a in enumerate(firing)]
-    json.dump({"scenario": SCEN, "target": TGT, "seed": seed, "stagger_s": stagger, "attackers": plan},
+    json.dump({"scenario": SCEN, "target": TGT, "seed": seed, "stagger_s": stagger,
+               "spoofed_sources": spoof, "attackers": plan},
               open(f"{OUT}/attackers.json", "w"), indent=2)
     print(f"[{SCEN}] attackers in order {[p['name'] for p in plan]} seed={seed} stagger={stagger}s")
     for i, a in enumerate(firing):
         if i and stagger:
             time.sleep(stagger)
-        print(f"[{SCEN}] {a.name} ({a.IP()}) floods {TGT}")
-        a.cmd(f"timeout {ATK} hping3 -S -p 80 --flood {TGT} >/dev/null 2>&1 &")
+        rand = " --rand-source" if spoof else ""
+        print(f"[{SCEN}] {a.name} ({a.IP()}) floods {TGT}{' with spoofed random sources' if spoof else ''}")
+        a.cmd(f"timeout {ATK} hping3 -S -p 80 --flood{rand} {TGT} >/dev/null 2>&1 &")
 
     if SCEN == "mixed":
         if legit:
