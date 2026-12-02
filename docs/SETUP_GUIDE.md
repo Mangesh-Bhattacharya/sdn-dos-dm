@@ -232,7 +232,7 @@ Each run writes `attackers.json` (who attacked, in what order, with what delay) 
 host as a false block.
 
 **What you should see.** 30 s learning window, in which the controller records packets per second
-for every source and sets `T = max(mean + 3*sigma, 50)`. Then the flood starts. After `k = 3`
+for every source and sets `T = max(mean + 3*sigma, 200)`. Then the flood starts. After `k = 3`
 consecutive samples above T, the controller installs a drop rule matching that source address at
 priority 100 with an empty action list and a 60 s hard timeout, sends an OpenFlow barrier request,
 and logs `drop_confirmed` when the switch acknowledges it. Only the target is in the `protected`
@@ -344,7 +344,7 @@ into `run_config.yaml` automatically, so the evidence travels with the result.
 |---|---|---|
 | `poll_interval_s` | how often flow and port stats are polled | 1.0 |
 | `baseline_s` | learning window before detection starts | 30 |
-| `sigma_mult`, `floor_pps` | `T = max(mean + sigma_mult*sigma, floor_pps)` | 3.0, 50 |
+| `sigma_mult`, `floor_pps` | `T = max(mean + sigma_mult*sigma, floor_pps)` | 3.0, 200 (design started at 50; raised after a legitimate iperf burst of 123 pps was blocked) |
 | `k` | consecutive samples above T before blocking | 3 |
 | `drop_hard_timeout_s` | how long a drop rule lives before re-evaluation | 60 |
 | `protected` | addresses that are never blocked | the target only |

@@ -12,7 +12,7 @@
 <text x="482" y="353" font-size="26">done</text><text x="960" y="353" font-size="26">PPS &gt; T</text><text x="1437" y="350" font-size="26">yes</text>
 <text x="1198" y="92" font-size="28">hard timeout expires: re-evaluate the source</text>
 <text x="960" y="660" font-size="28">no: counter resets</text>
-<text x="960" y="757" font-size="27" font-style="italic">Threshold  T = max(mean + 3 × sigma, 50 pps)  •  any source except the target h4 can be blocked</text>
+<text x="960" y="757" font-size="27" font-style="italic">Threshold  T = max(mean + 3 × sigma, 200 pps)  •  any source except the target h4 can be blocked</text>
 </g>
 <g stroke="#000" stroke-width="5" fill="none" marker-end="url(#a)">
 <line x1="414" y1="394" x2="546" y2="394"/><line x1="892" y1="394" x2="1023" y2="394"/><line x1="1369" y1="394" x2="1501" y2="394"/>

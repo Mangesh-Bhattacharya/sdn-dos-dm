@@ -44,4 +44,6 @@ Disclose these to the instructor rather than letting them surface in Q and A.
 | 3 | Where are statistics collected? Is all traffic sent to the controller? | Not stated | Switch keeps per-flow counters, controller polls them; only table-miss first packets reach the controller. Spoofed random sources are a stated limit | design Section 3.1 |
 | 4 | Attack source must not be fixed; mitigation must not be fixed per source | Real defect: h1 was on the `protected` list and the scenario always fired h2 then h3 | `protected` is the target only; `ATTACKERS`, `random` and `STAGGER_S` select the sources; unit test over every order; `attackers.json` drives the false-block count | `controller/dos_guard.py`, `config/*.yaml`, `scripts/scenario.py`, `analysis/analyze.py`, `tests/` |
 
-Known limit created by comment 4: a legitimate host above the threshold T is blocked like any other source. The legitimate-flow test uses a light UDP stream below T.
+Known limit created by comment 4: a legitimate host above the threshold T is blocked like any other source. The floor of T was raised from 50 to 200 pps after the mixed run measured a legitimate UDP iperf bursting to 123 pps; with it the mixed, spoof and dual runs have 0 false blocks.
+
+Beyond the feedback: spoofed-source floods (`hping3 --rand-source`) are detected by Packet-In rate per ingress port and blocked by a port drop rule, and an OpenFlow meter caps Packet-Ins at 1000 per second (`scenario spoof`).

@@ -11,6 +11,10 @@ Definitions (use the same ones in the report):
   false block     drop_sent for a source that was not an attacker in this run (from
                   attackers.json; older runs fall back to the protected list).
   client loss     packet loss reported by each client's ping output.
+  port block      spoofed-source defence: port_drop_sent for an ingress port whose
+                  Packet-In rate stayed above its threshold. Detection time is measured
+                  the same way; it is a false block if no attacker is on that port
+                  (switch_port in attackers.json).
   pcap check      from target.pcap (tcpdump on the switch port facing the target,
                   outside the controller): packets from each attacker that reached
                   the target before, and after, its drop rule was confirmed. A working
@@ -77,6 +81,22 @@ def pcap_check(d, t_epoch, conf, plan, target):
     return out
 
 
+def pcap_spoof_check(d, t_epoch, ev, known_ips, target):
+    """Spoofed run: packets to the target from addresses that are not lab hosts."""
+    pcap = os.path.join(d, "target.pcap")
+    pc = ev[ev.event == "port_drop_confirmed"]
+    if not (os.path.exists(pcap) and shutil.which("tcpdump") and t_epoch is not None and len(pc)):
+        return {}
+    t_conf = t_epoch + float(pc.t.min())
+    flt = f"dst host {target} and not (" + " or ".join(f"src host {ip}" for ip in known_ips) + ")"
+    p = subprocess.run(["tcpdump", "-nn", "-tt", "-r", pcap, flt], capture_output=True, text=True)
+    ts = [float(line.split()[0]) for line in p.stdout.splitlines() if line[:1].isdigit()]
+    after = [t for t in ts if t > t_conf]
+    return {"spoofed_pkts_to_target_before_port_drop": len(ts) - len(after),
+            "spoofed_pkts_to_target_after_port_drop": len(after),
+            "after_excl_inflight_0.5s": len([t for t in after if t > t_conf + 0.5])}
+
+
 def summarize(d):
     ev, sm, cfg = load_run(d)
     protected = set(cfg.get("protected", ["10.0.0.1", "10.0.0.4"]))
@@ -118,11 +138,32 @@ def summarize(d):
         legit = (r.src not in plan) if plan else (r.src in protected)
         if legit:
             res["false_blocks"] += 1
-    target = None
+    target, spoofed = None, False
     if os.path.exists(pj):
-        target = json.load(open(pj)).get("target")
+        meta = json.load(open(pj))
+        target, spoofed = meta.get("target"), meta.get("spoofed_sources", False)
+    # spoofed-source defence: port blocks
+    port_of = {f"1:{a['switch_port']}": ip for ip, a in plan.items() if "switch_port" in a}
+    res["port_blocks"] = {}
+    pconf = ev[ev.event == "port_drop_confirmed"]
+    for _, r in ev[ev.event == "port_drop_sent"].iterrows():
+        entry = {"drop_sent_t_s": float(r.t), "attacker_on_port": port_of.get(r.src)}
+        if attack_t is not None and r.src in port_of:
+            onset = attack_t + float(plan[port_of[r.src]].get("start_offset_s", 0))
+            entry["detection_time_s"] = round(float(r.t) - onset, 2)
+        c = pconf[pconf.src == r.src]
+        if len(c):
+            m = re.search(r"barrier_ms=([0-9.]+)", str(c.iloc[0].detail))
+            if m:
+                entry["barrier_ms"] = float(m.group(1))
+        res["port_blocks"][r.src] = entry
+        if plan and r.src not in port_of:
+            res["false_blocks"] += 1
     target = target or next(iter(protected), "10.0.0.4")
-    res["pcap_check"] = pcap_check(d, t_epoch, conf, plan, target)
+    res["pcap_check"] = {} if spoofed else pcap_check(d, t_epoch, conf, plan, target)
+    if spoofed:
+        lab = [f"10.0.0.{i}" for i in range(1, 7)]
+        res["pcap_spoof_check"] = pcap_spoof_check(d, t_epoch, ev, lab, target)
     return res, sm, drops
 
 
@@ -133,11 +174,19 @@ def main():
     print(f"threshold T = {res['threshold_pps']} pps; attack started at t = {res['attack_t_s']} s ({res['attack_t_method']})")
     for src, e in res["blocked"].items():
         print(f"{src}: detection {e.get('detection_time_s')} s, barrier {e.get('barrier_ms')} ms")
-    if not res["blocked"]:
+    for port, e in res.get("port_blocks", {}).items():
+        print(f"port {port} (attacker {e.get('attacker_on_port')}): port block, detection "
+              f"{e.get('detection_time_s')} s, barrier {e.get('barrier_ms')} ms")
+    if not res["blocked"] and not res.get("port_blocks"):
         print("no drop rules installed")
     for h, p in res["client_ping"].items():
         print(f"{h} ping: loss {p['loss_pct']}%, avg rtt {p['rtt_avg_ms']} ms, max {p['rtt_max_ms']} ms")
     print("false blocks (drop rules on hosts that were not attacking):", res["false_blocks"])
+    sc = res.get("pcap_spoof_check")
+    if sc:
+        print(f"pcap spoofed -> target: {sc['spoofed_pkts_to_target_before_port_drop']} pkts before port "
+              f"drop, {sc['spoofed_pkts_to_target_after_port_drop']} after "
+              f"({sc['after_excl_inflight_0.5s']} excluding 0.5 s in flight)")
     for ip, p in res.get("pcap_check", {}).items():
         print(f"pcap {ip} -> target: {p['pkts_to_target_before_drop']} pkts before drop, "
               f"{p['pkts_to_target_after_drop']} after ({p['pkts_after_drop_excl_inflight_0.5s']} "
@@ -155,6 +204,8 @@ def main():
             ax.axvline(res["attack_t_s"], c="g", ls=":", label="attack start")
         for _, r in drops.iterrows():
             ax.axvline(r.t, c="r", alpha=.4)
+        for e in res.get("port_blocks", {}).values():
+            ax.axvline(e["drop_sent_t_s"], c="m", ls="--", alpha=.7, label="port block")
         ax.set_yscale("symlog"); ax.set_xlabel("time (s)"); ax.set_ylabel("packets/s per source")
         ax.legend(fontsize=7)
         fig.savefig(os.path.join(d, "pps.png"), dpi=150, bbox_inches="tight")

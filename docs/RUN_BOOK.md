@@ -282,12 +282,18 @@ rejected. Beyond that, expect these, which come straight from the known divergen
   never slow a block. `scenario.py` runs tcpdump on the target's switch port (`target.pcap`);
   `analyze.py` (pandas) reads the pcap to count attacker packets that still reached h4 after the
   drop was confirmed, and matplotlib draws `pps.png`. Wireshark opens the same pcap.
-- *What if the attacker spoofs the source address?* Per-source rate detection does not separate it
-  from many real sources. A stated limit, not a solved problem.
+- *What if the attacker spoofs the source address?* Show it: `sudo ATTACKERS=h3 ./scripts/run_demo.sh
+  spoof`. Every spoofed packet is a new flow, so it costs a Packet-In; the second detector sees the
+  Packet-In rate of that ingress port jump and blocks the port. The meter on table-miss caps
+  Packet-Ins at 1000/s so the controller stays responsive. Before this defence the same attack
+  left 11,559 junk flows in the switch and the legitimate client lost 47% of its pings; with it,
+  the port is blocked in about 3.6 s and the client loses 0%. Limit: if the attacker shares a
+  port with legitimate hosts (a downstream switch), the port block hits them too.
 - *What stops a legitimate host being blocked?* Nothing, if it exceeds T. Only the target is
   protected. That is the direct consequence of making detection source-agnostic.
-- *Why 3 sigma and a 50 pps floor?* Starting values from the design, tuned against measured
-  baselines. Show the baseline numbers.
+- *Why 3 sigma and a 200 pps floor?* The design started at 50 pps. In the mixed run a
+  legitimate UDP iperf at 39 pps burst to 123 pps when it started and stopped and was blocked;
+  floods run at about 20,000 pps. 200 pps removes that false block and keeps detection at 3 to 4 s.
 
 Rehearse the answers out loud. Reading them is obvious from the front of a room, and AI is not
 permitted in the Q and A.

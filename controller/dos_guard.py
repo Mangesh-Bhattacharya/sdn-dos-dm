@@ -5,6 +5,13 @@ Detector, Mitigator, Logger. Statistics are collected on the switch (per-flow
 counters) and polled by the controller every poll_interval_s; data packets never
 pass through the controller, only the first packet of an unknown flow.
 
+Spoofed sources: a flood with random source addresses looks like thousands of new
+flows, so per-source counters stay tiny. Every new flow costs one Packet-In, so a
+second Detector watches the Packet-In rate per ingress switch port; a port above
+its threshold for k samples gets a port drop rule. An OpenFlow meter on the
+table-miss rule caps Packet-Ins at pin_meter_pps, so the controller itself
+cannot be flooded while that happens.
+
 Run:  ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py
       (or sudo ./scripts/run_demo.sh <scenario>, which does this for you)
 Config: config/dos_guard.yaml (override path with DOS_GUARD_CONFIG).
@@ -22,7 +29,7 @@ try:
     from ryu.controller.handler import CONFIG_DISPATCHER, MAIN_DISPATCHER, DEAD_DISPATCHER
     from ryu.controller.handler import set_ev_cls
     from ryu.lib import hub
-    from ryu.lib.packet import packet, ethernet, ether_types, ipv4
+    from ryu.lib.packet import packet, ethernet, ether_types, ipv4, arp
     from ryu.ofproto import ofproto_v1_3
 except ImportError:  # development fallback only (os-ken, the maintained Ryu fork)
     from os_ken.base import app_manager
@@ -30,7 +37,7 @@ except ImportError:  # development fallback only (os-ken, the maintained Ryu for
     from os_ken.controller.handler import CONFIG_DISPATCHER, MAIN_DISPATCHER, DEAD_DISPATCHER
     from os_ken.controller.handler import set_ev_cls
     from os_ken.lib import hub
-    from os_ken.lib.packet import packet, ethernet, ether_types, ipv4
+    from os_ken.lib.packet import packet, ethernet, ether_types, ipv4, arp
     from os_ken.ofproto import ofproto_v1_3
 
 import sys
@@ -41,7 +48,7 @@ DEFAULT_CFG = {
     "poll_interval_s": 1.0,
     "baseline_s": 30,
     "sigma_mult": 3.0,
-    "floor_pps": 50,
+    "floor_pps": 200,            # tuned from measured runs (legit bursts up to 123 pps)
     "k": 3,
     "drop_hard_timeout_s": 60,
     "prio_drop": 100,
@@ -49,7 +56,12 @@ DEFAULT_CFG = {
     "prio_miss": 0,
     "log_dir": "results",
     "protected": ["10.0.0.4"],   # target only (its SYN-ACK and RST replies are not an attack); any other source can be blocked
+    "prio_port_drop": 110,       # spoofed-source defence: drop everything from one ingress port
+    "pin_floor_pps": 100,        # Packet-In rate per port above which a port is suspect
+    "pin_meter_pps": 1000,       # OpenFlow meter on table-miss: max Packet-Ins per second to the controller
 }
+
+METER_ID = 1
 
 
 def load_cfg():
@@ -99,7 +111,14 @@ class DosGuard(_Base):
                             self.cfg["floor_pps"], self.cfg["k"],
                             min_dt=0.5 * self.cfg["poll_interval_s"])
         self.log = Logger(self.cfg["log_dir"])
-        self.blocked = {}            # src ip -> (t_installed, xid of barrier)
+        self.blocked = {}            # src ip -> t_installed
+        # spoofed-source defence: Packet-In rate per ingress port
+        self.pdet = Detector(self.cfg["baseline_s"], self.cfg["sigma_mult"],
+                             self.cfg["pin_floor_pps"], self.cfg["k"],
+                             min_dt=0.5 * self.cfg["poll_interval_s"])
+        self.pin_count = {}          # "dpid:port" -> cumulative Packet-Ins
+        self.protected_ports = set() # ports where a protected address was seen as source
+        self.blocked_ports = {}      # "dpid:port" -> t_installed
         self.pending_barrier = {}    # xid -> (src, t_flow_mod)
         self._last_rates = {}
         self._prev_pkts = {}
@@ -116,10 +135,33 @@ class DosGuard(_Base):
     def _features(self, ev):
         dp = ev.msg.datapath
         ofp, p = dp.ofproto, dp.ofproto_parser
-        # table-miss: send to controller (priority 0)
-        self._add_flow(dp, self.cfg["prio_miss"], p.OFPMatch(),
-                       [p.OFPActionOutput(ofp.OFPP_CONTROLLER, ofp.OFPCML_NO_BUFFER)])
+        # Meter: caps Packet-Ins so no flood, spoofed or not, can overload the controller.
+        band = p.OFPMeterBandDrop(rate=int(self.cfg["pin_meter_pps"]), burst_size=0)
+        dp.send_msg(p.OFPMeterMod(dp, command=ofp.OFPMC_ADD, flags=ofp.OFPMF_PKTPS,
+                                  meter_id=METER_ID, bands=[band]))
+        self._install_table_miss(dp, metered=True)
         self.log.event(self.now() - self.t0, "switch_connected", detail=f"dpid={dp.id}")
+
+    def _install_table_miss(self, dp, metered):
+        ofp, p = dp.ofproto, dp.ofproto_parser
+        inst = [p.OFPInstructionActions(ofp.OFPIT_APPLY_ACTIONS,
+                                        [p.OFPActionOutput(ofp.OFPP_CONTROLLER, ofp.OFPCML_NO_BUFFER)])]
+        if metered:
+            inst.insert(0, p.OFPInstructionMeter(METER_ID, ofp.OFPIT_METER))
+        dp.send_msg(p.OFPFlowMod(datapath=dp, priority=self.cfg["prio_miss"], match=p.OFPMatch(),
+                                 instructions=inst))
+        self.log.event(self.now() - self.t0, "table_miss",
+                       detail=f"meter={'on, ' + str(self.cfg['pin_meter_pps']) + ' pps' if metered else 'off'}")
+
+    @set_ev_cls(ofp_event.EventOFPErrorMsg, MAIN_DISPATCHER)
+    def _error(self, ev):
+        msg, dp = ev.msg, ev.msg.datapath
+        ofp = dp.ofproto
+        self.log.event(self.now() - self.t0, "of_error", detail=f"type={msg.type} code={msg.code}")
+        if msg.type == ofp.OFPET_METER_MOD_FAILED or (
+                msg.type == ofp.OFPET_BAD_INSTRUCTION and msg.code == ofp.OFPBIC_UNSUP_INST):
+            # switch without meter support: keep working, without the Packet-In cap
+            self._install_table_miss(dp, metered=False)
 
     @set_ev_cls(ofp_event.EventOFPStateChange, [MAIN_DISPATCHER, DEAD_DISPATCHER])
     def _state_change(self, ev):
@@ -146,11 +188,19 @@ class DosGuard(_Base):
         eth = pkt.get_protocols(ethernet.ethernet)[0]
         if eth.ethertype == ether_types.ETH_TYPE_LLDP:
             return
+        key = f"{dp.id}:{in_port}"
+        self.pin_count[key] = self.pin_count.get(key, 0) + 1
+        if key in self.blocked_ports:
+            return                    # queued before the port drop rule landed
+        ip = pkt.get_protocol(ipv4.ipv4)
+        a = pkt.get_protocol(arp.arp)
+        src_ip = ip.src if ip is not None else (a.src_ip if a is not None else None)
+        if src_ip in self.cfg["protected"]:
+            self.protected_ports.add(key)
         table = self.mac_to_port.setdefault(dp.id, {})
         table[eth.src] = in_port
         out = table.get(eth.dst, ofp.OFPP_FLOOD)
         actions = [p.OFPActionOutput(out)]
-        ip = pkt.get_protocol(ipv4.ipv4)
         if out != ofp.OFPP_FLOOD and ip is not None and ip.src not in self.blocked:
             # Per-source forward entry (IPv4 pair) so the Statistics module has per-source counters.
             # Non-IP frames (ARP) are only packet-out, never cached, so IP always reaches this path first.
@@ -195,6 +245,11 @@ class DosGuard(_Base):
         flagged = self.det.update(t, counters)
         for src, pps, thr in flagged:
             self._detect(ev.msg.datapath, src, pps, thr, t)
+        # spoofed-source defence: Packet-In rate per ingress port, sampled on the same tick
+        dp = ev.msg.datapath
+        pins = {k: v for k, v in self.pin_count.items() if k.startswith(f"{dp.id}:")}
+        for key, pps, thr in self.pdet.update(t, pins):
+            self._detect_port(dp, key, pps, thr, t)
 
     @set_ev_cls(ofp_event.EventOFPPortStatsReply, MAIN_DISPATCHER)
     def _port_stats(self, ev):
@@ -224,18 +279,42 @@ class DosGuard(_Base):
         self.blocked[src] = t
         self.log.event(t - self.t0, "drop_sent", src, f"hard_timeout={self.cfg['drop_hard_timeout_s']}")
 
+    def _detect_port(self, dp, key, pps, thr, t):
+        self.log.event(t - self.t0, "port_detected", key, f"packet_in_pps={pps:.0f} thr={thr:.0f}")
+        if key in self.protected_ports:
+            self.log.event(t - self.t0, "skip_protected_port", key)
+            self.pdet.release(key)
+            return
+        ofp, p = dp.ofproto, dp.ofproto_parser
+        port = int(key.split(":")[1])
+        self._add_flow(dp, self.cfg["prio_port_drop"], p.OFPMatch(in_port=port), [],
+                       hard_timeout=self.cfg["drop_hard_timeout_s"], flags=ofp.OFPFF_SEND_FLOW_REM)
+        barrier = p.OFPBarrierRequest(dp)
+        dp.send_msg(barrier)
+        self.pending_barrier[barrier.xid] = (key, t)
+        self.blocked_ports[key] = t
+        self.log.event(t - self.t0, "port_drop_sent", key,
+                       f"spoofed-source flood suspected; hard_timeout={self.cfg['drop_hard_timeout_s']}")
+
     @set_ev_cls(ofp_event.EventOFPBarrierReply, MAIN_DISPATCHER)
     def _barrier(self, ev):
         info = self.pending_barrier.pop(ev.msg.xid, None)
         if info:
             src, t_sent = info
             t = self.now()
-            self.log.event(t - self.t0, "drop_confirmed", src,
-                           f"barrier_ms={(t - t_sent) * 1000:.1f}")
+            kind = "port_drop_confirmed" if src in self.blocked_ports else "drop_confirmed"
+            self.log.event(t - self.t0, kind, src, f"barrier_ms={(t - t_sent) * 1000:.1f}")
 
     @set_ev_cls(ofp_event.EventOFPFlowRemoved, MAIN_DISPATCHER)
     def _flow_removed(self, ev):
         msg = ev.msg
+        if msg.priority == self.cfg["prio_port_drop"] and "in_port" in msg.match:
+            key = f"{msg.datapath.id}:{msg.match['in_port']}"
+            self.blocked_ports.pop(key, None)
+            self.pdet.release(key)
+            self.log.event(self.now() - self.t0, "port_drop_expired", key,
+                           f"dropped_pkts={msg.packet_count}")
+            return
         if msg.priority != self.cfg["prio_drop"] or "ipv4_src" not in msg.match:
             return
         src = msg.match["ipv4_src"]
