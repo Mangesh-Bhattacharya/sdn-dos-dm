@@ -37,6 +37,5 @@ Vagrant.configure("2") do |c|
     m.vm.provider("virtualbox") { |v| v.memory = 4096; v.cpus = 2; v.name = "t7-vm-c-fallback" }
     m.vm.provider("vmware_desktop") { |v| v.memory = 4096; v.cpus = 2 }
     m.vm.provision "shell", path: "provision_vm_a.sh"
-    m.vm.provision "shell", path: "provision_vm_b.sh"
   end
 end
