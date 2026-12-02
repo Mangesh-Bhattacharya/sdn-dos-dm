@@ -12,6 +12,20 @@ cd ~/Documents/sdn-dos-dm
 
 ---
 
+## 0. The 15-minute run sheet (slot is 15 minutes, total)
+
+| Time | What | Who drives |
+|---|---|---|
+| Before the slot | Laptop on the projector; Terminals 1 and 2 already running (section 5A) so the 30 s baseline is learned | Lead |
+| 0:00 to 6:15 | 8 slides, about 45 s each (timings are in each slide's speaker notes) | Speakers take turns |
+| 6:15 to 13:00 | Live demo, section 5A: the panel picks the attacker | Lead at the keyboard, one speaker narrates |
+| 13:00 to 15:00 | Questions. Backup slides (results table, tuning, topology, limits) sit after the closing slide | Whoever is asked |
+
+Rehearse with a timer until the slides end before 6:30. If the demo runs long, skip the spoofed
+flood (step 4 of 5A) rather than cutting questions. Change a setting live only if asked (section 6).
+
+---
+
 ## 1. Machines
 
 | What | How many | Notes |
@@ -53,7 +67,7 @@ Fill in names when the team confirms. Each person must be able to do sections 4,
   ```
 - [ ] Run the unit tests: `python3 -m pytest -q tests` (22 passed).
 - [ ] Run every scripted scenario once (section 7) and keep the `results/` folders as evidence.
-- [ ] Rehearsal 1: full demo with all four members, timed, each person runs their part.
+- [ ] Rehearsal 1: full 15-minute run (section 0) with all four members and a timer, each person runs their part.
 - [ ] Rehearsal 2: the instructor's surprises. Someone else picks the attacker, the flood type and
       a parameter to change; whoever is called on runs it from this sheet.
 - [ ] Rehearse one failure: kill the controller mid-demo and explain what happens (section 9).
@@ -112,7 +126,53 @@ Terminal 1 prints every controller event in colour as it happens:
 
 ---
 
-## 5. The live demo (about 10 minutes)
+## 5A. The 6-minute live demo (use this on 9 December)
+
+Start before the slot, so detection is already active when you begin:
+
+```bash
+cd ~/Documents/sdn-dos-dm && sudo ./scripts/cleanup.sh
+sudo ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py   # Terminal 1: wait for BASELINE_LEARNED
+sudo python3 topology/build_topology.py                                 # Terminal 2
+sudo ./scripts/show_flows.sh                                            # Terminal 3
+```
+
+Then, at the `mininet>` prompt:
+
+```text
+# 1. (30 s) the network works
+pingall
+
+# 2. (1 min) the panel picks ANY host except h4; it floods the target
+h3 hping3 -S -p 80 --flood 10.0.0.4 &
+#    point at Terminal 1: DETECTED ... DROP_CONFIRMED (about 3 s)
+#    point at Terminal 3: priority=100 ... nw_src=10.0.0.3 actions=drop, n_packets climbing
+
+# 3. (1 min) the client is fine, the attacker is cut off
+h1 ping -c 3 10.0.0.4          # 0% loss
+h3 ping -c 3 10.0.0.4          # 100% loss
+
+# 4. (1.5 min) spoofed random sources from a host that is not blocked
+h2 hping3 -S -p 80 --flood --rand-source 10.0.0.4 &
+#    Terminal 1: PORT_DETECTED 1:2 ... PORT_DROP_CONFIRMED;  Terminal 3: priority=110,in_port=2 actions=drop
+
+# 5. (30 s) stop
+h2 pkill hping3
+h3 pkill hping3
+```
+
+If asked to change a setting live, keep the new baseline short so it fits the slot (Terminal 1:
+Ctrl + C, then):
+
+```bash
+sed -i 's/^k: .*/k: 5/; s/^baseline_s: .*/baseline_s: 10/' config/dos_guard.yaml
+sudo ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py   # BASELINE_LEARNED after 10 s, then attack again
+git checkout config/dos_guard.yaml                                    # afterwards: back to the defaults
+```
+
+Pick a host for the next attack that is not already blocked (a block lasts 60 s).
+
+## 5. The full live demo (rehearsals, or a longer slot)
 
 Type these at the `mininet>` prompt in Terminal 2. Wait for `BASELINE_LEARNED` in Terminal 1
 before step 3.
