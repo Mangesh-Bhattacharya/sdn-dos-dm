@@ -91,9 +91,20 @@ class Logger:
         self.sw.writerow([f"{t:.3f}", src, pkts, f"{pps:.1f}", "" if thr is None else f"{thr:.1f}"])
         self._s.flush()
 
+    # Events also go to the terminal so a live demo shows detection as it happens.
+    # port_stats is logged every second and stays in the CSV only.
+    _COLOUR = {"detected": "33", "port_detected": "33", "drop_sent": "31", "port_drop_sent": "31",
+               "drop_confirmed": "1;31", "port_drop_confirmed": "1;31", "drop_expired": "32",
+               "port_drop_expired": "32", "baseline_learned": "36", "of_error": "35"}
+
     def event(self, t, event, src="", detail=""):
         self.ew.writerow([f"{t:.3f}", event, src, detail])
         self._e.flush()
+        if event != "port_stats":
+            c = self._COLOUR.get(event, "0")
+            tty = sys.stdout.isatty()
+            line = f"[dos_guard {t:7.2f}s] {event.upper():<20} {src:<12} {detail}"
+            print(f"\033[{c}m{line}\033[0m" if tty else line, flush=True)
 
 
 _Base = getattr(app_manager, "RyuApp", None) or getattr(app_manager, "OSKenApp")
@@ -242,7 +253,11 @@ class DosGuard(_Base):
                     pps = (pkts - prev[1]) / (t - prev[0])
             self._prev_pkts[src] = (t, pkts)
             self.log.sample(t - self.t0, src, pkts, pps, self.det.threshold)
+        learned = self.det.baseline_done
         flagged = self.det.update(t, counters)
+        if self.det.baseline_done and not learned:
+            self.log.event(t - self.t0, "baseline_learned", "",
+                           f"threshold T={self.det.threshold:.0f} pps; detection is now active")
         for src, pps, thr in flagged:
             self._detect(ev.msg.datapath, src, pps, thr, t)
         # spoofed-source defence: Packet-In rate per ingress port, sampled on the same tick
