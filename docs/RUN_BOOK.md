@@ -48,7 +48,7 @@ Full build steps are in `docs/SETUP_GUIDE.md` sections 3 and 4. What matters at 
 |---|---|---|
 | **VM-A `sdn-lab`** | **All four members** | Every member must be able to run the demo alone. If only one person can, one illness ends the demo, and "equal participation" is a marked requirement |
 | VM-B `ryu-ctl` | One member, optional | Shows the controller on a separate host. Nice for the architecture section, not required |
-| VM-C `fallback` | Only if asked | Ubuntu 22.04 with Ryu 4.34, to reproduce the runtime the design document originally named |
+| VM-C `fallback` | Only if asked | Spare Ubuntu 22.04 copy of the lab, same Ryu 4.34 runtime |
 
 Each VM-A build ends with:
 
@@ -239,11 +239,8 @@ evidence for:
    host are real and known. A report that volunteers them reads as competent; one that hides them
    reads as untested, and the Q and A will find them anyway.
 
-`docs/INDIVIDUAL_REPORT_GUIDE.md` takes this further: it walks every report section (a to e) with
-the exact screenshot, a caption to adapt, and the technical facts to put in your own words.
-
-`docs/REPORT_GUIDE_MANGESH.md` is the section-by-section map of your own work, screenshots and
-numbers. `docs/INTERIM_REPORT_MANGESH.md` is a factual working draft of what was built, for checking
+Individual reports are written by each member personally, without AI, from their own runs and
+screenshots. `docs/INTERIM_REPORT_MANGESH.md` is a factual working draft of what was built, for checking
 details against. It is not report prose and must not be submitted or lightly reworded.
 
 ---
@@ -275,20 +272,28 @@ Step 4 is the one that earns the marks Revision 1 lost. Invite the instructor to
 Each member must explain their own component, one design choice, and one alternative the team
 rejected. Beyond that, expect these, which come straight from the known divergences:
 
-- *Why os-ken and not Ryu, when the design says Ryu?* Ryu is unmaintained and does not build on
-  Python 3.12 or newer; Ubuntu 26.04 ships 3.14. os-ken is the maintained fork with the same
-  application API and was already the design's fallback. os-ken 4.x is a library with no manager
-  binary, so `scripts/osken_manager.py` is the launcher. The controller code did not change.
+- *Which controller, and how does it run on Ubuntu 26.04?* Ryu 4.34 with `ryu-manager`. Ryu is
+  unmaintained and fails on Python 3.10+, so `setup_lab.py` builds it on a private Python 3.9 in
+  `/opt/ryu-env` (eventlet 0.30.2, setuptools below 58) without touching the system Python.
 - *Is all traffic sent to the controller?* No. The switch holds per-flow counters and the
-  controller polls them. Only table-miss first packets reach the controller.
-- *How do tcpdump, Wireshark, pandas and matplotlib fit in?* Outside the control loop. tcpdump
-  captures, the rest analyse afterwards. None is in the detection path.
-- *What if the attacker spoofs the source address?* Per-source rate detection does not separate it
-  from many real sources. A stated limit, not a solved problem.
+  controller polls them every second. Only table-miss first packets reach the controller; the
+  flood is forwarded or dropped inside the switch. Show `sudo ./scripts/show_flows.sh` live.
+- *How do tcpdump, Wireshark, pandas and matplotlib fit in?* Outside the control loop, so they can
+  never slow a block. `scenario.py` runs tcpdump on the target's switch port (`target.pcap`);
+  `analyze.py` (pandas) reads the pcap to count attacker packets that still reached h4 after the
+  drop was confirmed, and matplotlib draws `pps.png`. Wireshark opens the same pcap.
+- *What if the attacker spoofs the source address?* Show it: `sudo ATTACKERS=h3 ./scripts/run_demo.sh
+  spoof`. Every spoofed packet is a new flow, so it costs a Packet-In; the second detector sees the
+  Packet-In rate of that ingress port jump and blocks the port. The meter on table-miss caps
+  Packet-Ins at 1000/s so the controller stays responsive. Before this defence the same attack
+  left 11,559 junk flows in the switch and the legitimate client lost 47% of its pings; with it,
+  the port is blocked in about 3.6 s and the client loses 0%. Limit: if the attacker shares a
+  port with legitimate hosts (a downstream switch), the port block hits them too.
 - *What stops a legitimate host being blocked?* Nothing, if it exceeds T. Only the target is
   protected. That is the direct consequence of making detection source-agnostic.
-- *Why 3 sigma and a 50 pps floor?* Starting values from the design, tuned against measured
-  baselines. Show the baseline numbers.
+- *Why 3 sigma and a 200 pps floor?* The design started at 50 pps. In the mixed run a
+  legitimate UDP iperf at 39 pps burst to 123 pps when it started and stopped and was blocked;
+  floods run at about 20,000 pps. 200 pps removes that false block and keeps detection at 3 to 4 s.
 
 Rehearse the answers out loud. Reading them is obvious from the front of a room, and AI is not
 permitted in the Q and A.

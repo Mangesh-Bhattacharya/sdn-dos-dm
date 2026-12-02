@@ -40,39 +40,34 @@ Mininet after the network comes up.
 |---|---|---|---|---|---|
 | VM-A | `sdn-lab` | **Yes, everyone** | Ubuntu 26.04 LTS | 2 vCPU, 4 GB RAM, 30 GB | Mininet + Open vSwitch + controller. The whole demo runs here. |
 | VM-B | `ryu-ctl` | Optional | Ubuntu 26.04 LTS | 1 vCPU, 2 GB RAM, 20 GB | Controller on a separate host, for the two-VM variant. |
-| VM-C | `fallback` | Only if asked | Ubuntu 22.04 LTS | 2 vCPU, 4 GB RAM, 30 GB | Reproduces the exact Ryu 4.34 runtime named in the design document. |
+| VM-C | `fallback` | Only if asked | Ubuntu 22.04 LTS | 2 vCPU, 4 GB RAM, 30 GB | Spare copy of the lab on the older LTS. Same Ryu 4.34 runtime. |
 
 Take a VMware snapshot at each of these points: **clean-install**, **baseline-working**,
 **demo-ready**. If a demo rehearsal breaks the VM, roll back instead of debugging under pressure.
 
 ---
 
-## 2. A note on the controller runtime: read this before you install
+## 2. Controller runtime: Ryu 4.34 (read this before you install)
 
-The design document names **Ryu**. Ryu is no longer maintained, and it does not build or run on
-Python 3.12 or newer. **Ubuntu 26.04 ships Python 3.14 and nothing older in its archive**, so Ryu
-cannot be installed there at all — not with a pinned `eventlet`, not in a virtualenv.
+The course requires **Ryu**, and the demo runs on Ryu 4.34 with `ryu-manager`.
 
-The replacement is **os-ken**, the OpenStack fork of Ryu. It is actively maintained, packaged in
-Ubuntu as `python3-os-ken`, and the API this project uses is identical. `controller/dos_guard.py`
-imports whichever is present, so **no controller code changes** — only the command you type:
+Ryu is no longer maintained. Its last release does not build on Python 3.10 or newer, and every
+current Ubuntu ships a newer Python (26.04 ships 3.14). A plain `pip install ryu` therefore fails.
+`setup_lab.py` solves this the same way on 22.04, 24.04 and 26.04, without touching the system
+Python:
 
-| Release | Runtime | Command |
-|---|---|---|
-| Ubuntu 24.04 / 25.10 / **26.04** | os-ken (apt) | `python3 scripts/osken_manager.py` |
-| Ubuntu 22.04 and older | Ryu 4.34 in a venv, pinned `eventlet==0.30.2` | `ryu-manager` |
+1. installs `uv` and uses it to download a private **CPython 3.9** into `/opt/uv-python`;
+2. creates `/opt/ryu-env` on that Python and installs `setuptools<58`, `wheel` and `pbr`;
+3. builds **Ryu 4.34** with **eventlet 0.30.2** (newer eventlet breaks Ryu) and `pyyaml`, with
+   build isolation off so the pinned setuptools is used;
+4. links `/usr/local/bin/ryu-manager`, so `ryu-manager --version` prints `ryu-manager 4.34`.
 
-One wrinkle worth knowing, because it will come up in the demo Q&A: os-ken 4.x is packaged for
-OpenStack Neutron as a **library only**. It ships no `osken-manager` binary, no `os_ken.cmd`
-module and no console-script entry point, so unlike Ryu there is nothing on PATH to start an
-application with. `scripts/osken_manager.py` in this repo is that missing launcher — it registers
-the same command-line options `ryu-manager` did and hands the app list to
-`os_ken.base.app_manager`. `run_demo.sh` picks it automatically, so you rarely type it directly.
+`run_demo.sh` always uses `ryu-manager`. os-ken (`setup_lab.py --no-ryu`, started with
+`scripts/osken_manager.py`) is kept only as a development fallback; `run_demo.sh` prints a warning
+if it ever falls back to it. Do not use it for graded runs or the demo.
 
-This closes risk 1 in the tracker ("Ryu may not install or run on a newer Python"), and it is
-one of the things to be ready to explain in the demo: the design proposed Ryu, testing showed Ryu
-cannot run on the current LTS, and the documented fallback — os-ken, already in the design — was
-used instead.
+If asked in the demo why Python 3.9: Ryu is unmaintained and needs an older Python and eventlet;
+a private interpreter in `/opt` keeps the exact runtime the design names without changing the VM.
 
 ---
 
@@ -127,7 +122,7 @@ cd sdn-dos-dm
 sudo python3 scripts/setup_lab.py
 ```
 
-13. The script installs Mininet, Open vSwitch, os-ken, hping3, iperf, tcpdump and the analysis
+13. The script installs Mininet, Open vSwitch, Ryu 4.34 (see section 2), hping3, iperf, tcpdump and the analysis
     libraries, then runs checks and ends with `Lab ready.` Re-check any time without installing:
     `python3 scripts/setup_lab.py --check`. It also writes `results/lab_versions.txt`.
     A `warn` about `linux-modules-extra` is fine if the `tc htb available` check below it says `ok`.
@@ -158,17 +153,17 @@ network:
 
    `sudo chmod 600 /etc/netplan/60-lab.yaml && sudo netplan apply`, then `ping 192.168.56.10` from VM-B.
 4. On VM-B: clone the repo and run `sudo python3 scripts/setup_lab.py`.
-5. Run it: on VM-B `python3 scripts/osken_manager.py --ofp-tcp-listen-port 6653 controller/dos_guard.py`,
+5. Run it: on VM-B `ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py`,
    on VM-A `sudo CONTROLLER_IP=192.168.56.11 SCEN=dual python3 topology/build_topology.py --script scripts/scenario.py`.
    If the switch never connects, `sudo ufw allow 6653/tcp` on VM-B.
 
 These 192.168.56.x addresses are lab convenience only. The experiment hosts stay h1 to h4 on 10.0.0.0/24.
 If your host-only network (VMnet1) uses another subnet, for example 192.168.32.0/24, the 192.168.56.x static addresses still work between VM-A and VM-B, because both adapters sit on the same virtual switch. Only your Windows host cannot reach them, and the project does not need that. The interface names on 26.04 are usually `ens33` (NAT) and `ens34` (host-only); check with `ip -br a` before writing the netplan file.
 
-#### VM-C `fallback` (only if asked, reproduces the design's Ryu runtime)
+#### VM-C `fallback` (only if asked)
 
-Same VMware steps as VM-A with the **Ubuntu 22.04 LTS** ISO, name `fallback`. `setup_lab.py` detects
-the release and installs Ryu 4.34 in `/opt/ryu-env`. Run the demo exactly as on VM-A.
+Same VMware steps as VM-A with the **Ubuntu 22.04 LTS** ISO, name `fallback`. `setup_lab.py` installs
+the same Ryu 4.34 runtime in `/opt/ryu-env`. Run the demo exactly as on VM-A.
 
 ---
 
@@ -178,7 +173,7 @@ the release and installs Ryu 4.34 in `/opt/ryu-env`. Run the demo exactly as on 
 
 ```bash
 cd ~/sdn-dos-dm
-python3 -m pytest -q tests                                  # expect all tests to pass (17 at the time of writing)
+python3 -m pytest -q tests                                  # expect all tests to pass 
 python3 topology/build_topology.py --validate                               # topology A
 python3 topology/build_topology.py --validate --config topology/topic7_b.yaml   # topology B
 sudo python3 topology/build_topology.py                     # Mininet CLI, topology A
@@ -193,8 +188,7 @@ mininet> exit
 
 `pingall` only passes once the controller is running, because the switch has no flows of its own.
 If it fails, run the full demo below, which starts the controller for you, or start
-`python3 scripts/osken_manager.py --ofp-tcp-listen-port 6653 controller/dos_guard.py` in a second
-terminal first.
+`ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py` in a second terminal first.
 
 Then clean up: `sudo ./scripts/cleanup.sh`
 
@@ -238,7 +232,7 @@ Each run writes `attackers.json` (who attacked, in what order, with what delay) 
 host as a false block.
 
 **What you should see.** 30 s learning window, in which the controller records packets per second
-for every source and sets `T = max(mean + 3*sigma, 50)`. Then the flood starts. After `k = 3`
+for every source and sets `T = max(mean + 3*sigma, 200)`. Then the flood starts. After `k = 3`
 consecutive samples above T, the controller installs a drop rule matching that source address at
 priority 100 with an empty action list and a 60 s hard timeout, sends an OpenFlow barrier request,
 and logs `drop_confirmed` when the switch acknowledges it. Only the target is in the `protected`
@@ -262,7 +256,7 @@ packets per second). State this limit if asked.
 
 ```bash
 # on VM-B
-python3 scripts/osken_manager.py --ofp-tcp-listen-port 6653 controller/dos_guard.py
+ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py
 # on VM-A
 sudo CONTROLLER_IP=192.168.56.11 SCEN=dual TOPO=topology/topic7.yaml \
      python3 topology/build_topology.py --script scripts/scenario.py
@@ -350,7 +344,7 @@ into `run_config.yaml` automatically, so the evidence travels with the result.
 |---|---|---|
 | `poll_interval_s` | how often flow and port stats are polled | 1.0 |
 | `baseline_s` | learning window before detection starts | 30 |
-| `sigma_mult`, `floor_pps` | `T = max(mean + sigma_mult*sigma, floor_pps)` | 3.0, 50 |
+| `sigma_mult`, `floor_pps` | `T = max(mean + sigma_mult*sigma, floor_pps)` | 3.0, 200 (design started at 50; raised after a legitimate iperf burst of 123 pps was blocked) |
 | `k` | consecutive samples above T before blocking | 3 |
 | `drop_hard_timeout_s` | how long a drop rule lives before re-evaluation | 60 |
 | `protected` | addresses that are never blocked | the target only |
@@ -364,9 +358,11 @@ before the run and then check against the measurement — objective O3 in the de
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `osken-manager: command not found` | **Expected.** os-ken 4.x ships no manager binary | Use `python3 scripts/osken_manager.py`, or just `run_demo.sh`, which selects it for you |
-| `ModuleNotFoundError: No module named 'os_ken'` | controller library not installed | `sudo apt install python3-os-ken`, or re-run `sudo python3 scripts/setup_lab.py` |
-| `pip install ryu` fails on Ubuntu 26.04 | Ryu does not support Python 3.12+ | Use os-ken. See section 2. This is expected, not a broken VM. |
+| `ryu-manager: command not found` | Ryu runtime not installed | `sudo python3 scripts/setup_lab.py` (builds `/opt/ryu-env` and links `ryu-manager`) |
+| `pip install ryu` fails | Ryu does not build on the system Python (3.10+) | Expected. Do not install Ryu with the system pip; `setup_lab.py` builds it on Python 3.9. See section 2. |
+| `uv python install 3.9` fails | No internet from the VM | Check the NAT adapter (`ping -c1 pypi.org`), then re-run `setup_lab.py` |
+| `ImportError: cannot import name 'ALREADY_HANDLED' from 'eventlet.wsgi'` | eventlet newer than 0.30.2 in `/opt/ryu-env` | Re-run `setup_lab.py`; it reinstalls the pinned eventlet |
+| `run_demo.sh` prints `WARNING: Ryu not found, falling back to os-ken` | Ryu missing | Install Ryu as above. Do not use os-ken runs as evidence. |
 | `Generic Netlink family 'ovs_datapath' does not exist` | OVS kernel module absent | Run with the userspace datapath: `sudo ./scripts/run_demo.sh single user` |
 | `pingall` shows 100% dropped | Controller not running, so the switch has no flows | Start the controller, or use `run_demo.sh`, which starts it for you |
 | Switch never connects to the controller | Wrong IP, or port 6653 blocked | Check `CONTROLLER_IP`; `ss -ltn \| grep 6653`; `sudo ufw allow 6653/tcp` |

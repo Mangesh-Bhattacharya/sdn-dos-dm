@@ -118,3 +118,50 @@ def test_any_source_is_detected_in_any_order():
         for order in itertools.permutations(pool, n):
             for gap in (0, 5):
                 assert sorted(_run_flood(order, gap)) == sorted(order), (order, gap)
+
+
+# --- spoofed-source defence: the same Detector run on Packet-In counts per ingress port ---
+
+def test_packet_in_rate_flags_spoofing_port_only():
+    """A spoofed flood turns every packet into a Packet-In on the attacker's port
+    (capped by the meter near 1000/s); ports with normal new-flow rates stay clear."""
+    d = Detector(baseline_s=5, floor_pps=100, k=3)
+    st, t = {}, 0
+    while not d.baseline_done:                  # quiet baseline: a few new flows per second
+        t += 1
+        feed(d, t, {"1:1": 2, "1:2": 1, "1:3": 1, "1:4": 2}, st)
+    hits = []
+    for i in range(1, 6):
+        hits += feed(d, t + i, {"1:1": 2, "1:2": 830, "1:3": 1, "1:4": 3}, st)
+    assert [h[0] for h in hits] == ["1:2"]
+
+
+def test_unspoofed_flood_does_not_trip_port_detector():
+    """A normal flood from one real address needs one flow entry, so its port's
+    Packet-In rate stays low even while the per-source detector fires."""
+    d = Detector(baseline_s=5, floor_pps=100, k=3)
+    st, t = {}, 0
+    while not d.baseline_done:
+        t += 1
+        feed(d, t, {"1:2": 1, "1:3": 1}, st)
+    hits = []
+    for i in range(1, 10):
+        hits += feed(d, t + i, {"1:2": 1, "1:3": 2}, st)
+    assert hits == []
+
+
+def test_legit_burst_below_tuned_floor_not_flagged():
+    """Measured: a legitimate UDP iperf at 39 pps bursts to 123 pps for 3 samples
+    when it starts and stops. That was blocked at the original 50 pps floor; the
+    tuned 200 pps floor lets it through while a 20,000 pps flood is still caught."""
+    for floor, expect in ((50, ["10.0.0.1"]), (200, ["10.0.0.3"])):
+        d = Detector(baseline_s=5, floor_pps=floor, k=3)
+        st, t = {}, 0
+        while not d.baseline_done:
+            t += 1
+            feed(d, t, {"10.0.0.1": 5}, st)
+        hits = []
+        for i, legit in enumerate([39, 67, 104, 64, 39], 1):
+            hits += feed(d, t + i, {"10.0.0.1": legit,
+                                    "10.0.0.3": 20000 if floor == 200 else 0}, st)
+        assert [h[0] for h in hits] == expect, floor

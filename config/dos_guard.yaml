@@ -2,7 +2,7 @@
 poll_interval_s: 1.0        # flow and port stats polling
 baseline_s: 30              # learning window before detection starts
 sigma_mult: 3.0             # T = max(mean + 3*sigma, floor_pps)
-floor_pps: 50
+floor_pps: 200               # tuned: legit iperf bursts reach 123 pps, floods ~20000 pps
 k: 3                        # consecutive samples above T before mitigation
 drop_hard_timeout_s: 60
 prio_drop: 100
@@ -10,3 +10,7 @@ prio_fwd: 10
 prio_miss: 0
 log_dir: results
 protected: ["10.0.0.4"]   # the target only: its own replies must never be flagged. Every other host can be an attacker
+# spoofed-source defence (Packet-In rate per ingress port) and controller protection
+prio_port_drop: 110         # port drop outranks the per-source drop (100)
+pin_floor_pps: 100          # Packet-Ins per second from one port above which it is suspect
+pin_meter_pps: 1000         # OpenFlow meter on table-miss: Packet-In cap protecting the controller
