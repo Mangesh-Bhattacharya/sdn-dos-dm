@@ -32,7 +32,9 @@ protected from blocking.
 
 ![Controller architecture](docs/img/controller_architecture.png)
 
-- Control plane: one controller application, `controller/dos_guard.py`, with five modules. It runs on os-ken (Ubuntu 24.04 and newer) or Ryu (22.04 and older) without code changes.
+The figure is the Rev. 2 architecture, revised after the instructor's feedback on the design. The repository follows it exactly. An editable copy is in `docs/img/controller_architecture.svg`.
+
+- Control plane: one **Ryu** application, `controller/dos_guard.py` (Ryu 4.34, started with `ryu-manager`), with five modules:
   - Forwarding: learning switch, one flow per source and destination pair so every source has its own packet counter.
   - Statistics: sends a flow-stats request every 1 s and converts counter differences to packets per second (PPS) per source.
   - Detector: learns a 30 s baseline, then flags a source whose PPS stays above the threshold T for k samples in a row. `controller/detector.py` holds this logic with no controller dependency, so it can be unit tested.
@@ -51,15 +53,24 @@ protected from blocking.
 - BLOCK: drop rule for that source address (priority 100, hard timeout 60 s), barrier, log. When the timeout expires the source is evaluated again.
 - Threshold: T = max(mean + 3 sigma, 50 pps). These are starting values to tune from measured baselines. Parameters live in `config/dos_guard.yaml`.
 - Only the target h4 is excluded (its own SYN-ACK replies would look like an attack). Any other host can be the attacker, in any order, and any host can be blocked. Set the attackers at run time with `ATTACKERS=h3,h2` or `ATTACKERS=random SEED=7`.
-- Statistics are collected on the switch (per-flow counters) and polled by the controller once per second. Only the first packet of an unknown flow reaches the controller, not the traffic.
-- tcpdump, Wireshark, pandas and matplotlib sit outside the controller: tcpdump records `target.pcap` as independent ground truth, pandas and matplotlib analyse the logs after each run.
+
+### Answers to the instructor's design feedback, as built
+
+| Comment | Answer | Where in the code |
+|---|---|---|
+| Where are statistics collected? Is all traffic sent to the controller? | On the switch. Each forward rule (priority 10, one per source and destination pair) keeps its own packet counter. The controller sends a flow-stats request every second and receives counters, not packets. Only the first packet of an unknown flow is sent to the controller (table-miss, priority 0); the flood itself is forwarded or dropped inside the switch. | `_packet_in`, `_monitor`, `_flow_stats` in `controller/dos_guard.py` |
+| How are tcpdump, Wireshark, pandas and matplotlib integrated? | They are deliberately outside the control loop, so a slow capture or plot can never delay a block. `scenario.py` starts tcpdump on the target's switch port and writes `target.pcap` (opened in Wireshark as ground truth). `run_demo.sh` calls `analysis/analyze.py` (pandas, matplotlib) after every run to compute detection time, false blocks and `pps.png` from `samples.csv`, `events.csv` and the pcap. | `scripts/scenario.py`, `scripts/run_demo.sh`, `analysis/analyze.py` |
+| The attack source must not be fixed; mitigation must not be fixed per source | The attacker set and order are run-time inputs (`ATTACKERS=h3,h1`, `ATTACKERS=random SEED=7`, `STAGGER_S`). The detector treats every source the same and the drop rule is built from whichever IP it flags. Only the target h4 is excluded. | `config/dos_guard.yaml` (`protected`), `scripts/scenario.py`, `tests/test_detector.py` |
+| AI usage not captured | Every AI use is in `docs/AI_USAGE_LOG.md`, one row per use. | `docs/AI_USAGE_LOG.md` |
+
+Known limits, stated up front: (1) a flood with spoofed random source addresses (`hping3 --rand-source`) looks like many new sources, so per-source detection does not catch it and each new address sends one Packet-In to the controller; (2) a legitimate host that exceeds T is blocked like any other source, because detection is source-agnostic. Both are discussed in `docs/RUN_BOOK.md`.
 
 ### Lab environment
 
-- VM-A sdn-lab: Ubuntu 26.04 LTS with Mininet, Open vSwitch, os-ken, hping3, iperf and tcpdump. Default is everything on this one VM. Build it with `sudo python3 scripts/setup_lab.py`.
+- VM-A sdn-lab: Ubuntu 26.04 LTS (22.04 and 24.04 also work) with Mininet, Open vSwitch, Ryu 4.34, hping3, iperf and tcpdump. Default is everything on this one VM. Build it with `sudo python3 scripts/setup_lab.py`.
 - VM-B ryu-ctl: optional controller-only VM on a host-only network.
-- VM-C fallback: Ubuntu 22.04 LTS, used only to reproduce the exact Ryu 4.34 runtime named in the design document.
-- **Controller runtime.** The design proposed Ryu. Ryu is unmaintained and does not build on Python 3.12 or newer, and Ubuntu 26.04 ships only Python 3.14, so the lab runs on **os-ken**, the maintained OpenStack fork already named as the design's fallback (tracker risk 1). `controller/dos_guard.py` imports either library, so no controller code changed. os-ken 4.x is a library only and ships no manager binary, so `scripts/osken_manager.py` is the launcher that replaces `ryu-manager`; `run_demo.sh` selects it automatically.
+- VM-C fallback: Ubuntu 22.04 LTS, a spare copy of the same lab in case VM-A breaks.
+- **Controller runtime: Ryu 4.34.** Ryu is unmaintained and its last release (4.34) does not run on Python 3.10 or newer, which every current Ubuntu ships. `setup_lab.py` therefore installs a private CPython 3.9 with `uv` (in `/opt/uv-python`), builds Ryu 4.34 with eventlet 0.30.2 and setuptools below 58 in `/opt/ryu-env`, and links `/usr/local/bin/ryu-manager`. The system Python is not changed. This works the same on 22.04, 24.04 and 26.04. `run_demo.sh` always uses `ryu-manager`. os-ken (`setup_lab.py --no-ryu`, `scripts/osken_manager.py`) is kept only as a development fallback and `run_demo.sh` warns if it is used.
 - VMware Workstation on each member's computer. Snapshots: clean-install, baseline-working, demo-ready.
 
 ## Tools used and who owns them
@@ -68,7 +79,7 @@ protected from blocking.
 |---|---|
 | Ubuntu 26.04 VM on VMware Workstation (22.04 fallback VM) | Reproducible lab every member builds and tests in |
 | Mininet, Open vSwitch (ovs-ofctl) | Topology, switch s1, flow table inspection |
-| os-ken (Ryu on 22.04 and older), Python 3 | Controller application (detection, mitigation, barrier confirmation, forwarding, statistics, logging) |
+| Ryu 4.34 (Python 3.9 in `/opt/ryu-env`) | Controller application (detection, mitigation, barrier confirmation, forwarding, statistics, logging) |
 | hping3 | Flood traffic from the attacker host(s) (own lab only) |
 | iperf, ping | Legitimate traffic and throughput, delay and loss measurement |
 | tcpdump, Wireshark | Packet capture and counter checks |
@@ -91,7 +102,7 @@ In practice, all implementation, VM builds, testing, evidence collection and doc
 ## Progress as a team
 
 - Done: design document, tracker, repository, first implementation of all five controller modules, topology loader, scenario runner, analysis script, VM provisioning and setup guide.
-- Verified so far: detector unit tests and an end to end smoke run in a Linux container (userspace OVS). Not yet verified on the team VMs.
+- Verified so far: unit tests, and an end-to-end run on **Ryu 4.34** in a Linux container (userspace Open vSwitch, attackers `h3,h1` in that order): both attackers detected in about 2.8 s, drop rules confirmed by barrier in under 10 ms, 0 false blocks, drop rules expired and released after 60 s. Not yet verified on the team VMs.
 - Revision 2 (after instructor feedback on the design): no host is exempt except the target, the attacker set and order are run-time inputs, a pcap is captured per run, and the design document answers each comment. See `docs/INSTRUCTIONS_COMPLIANCE.md`.
 - Fixed: flow-stats replies queued behind a busy controller no longer inflate the per-source rate (`min_dt` guard, regression test).
 - Compliance with the course instructions is tracked in `docs/INSTRUCTIONS_COMPLIANCE.md`.
@@ -102,10 +113,10 @@ In practice, all implementation, VM builds, testing, evidence collection and doc
 ## Repository layout
 
 ```
-controller/   dos_guard.py (Ryu or os-ken app), detector.py (pure Python)
+controller/   dos_guard.py (Ryu app), detector.py (pure Python)
 config/       dos_guard.yaml (topology A), dos_guard_b.yaml (topology B)
 topology/     topic7.yaml (profile A), topic7_b.yaml (profile B), build_topology.py
-scripts/      setup_lab.py, osken_manager.py, run_demo.sh, cleanup.sh, show_flows.sh, scenario.py, package.sh
+scripts/      setup_lab.py, run_demo.sh, osken_manager.py (dev fallback only), cleanup.sh, show_flows.sh, scenario.py, package.sh
 analysis/     analyze.py, report_numbers.py
 tests/        test_detector.py, test_analysis.py, test_topology_consistency.py
 vm/           Vagrantfile, provision scripts
@@ -114,7 +125,7 @@ docs/         SETUP_GUIDE.md, INSTRUCTIONS_COMPLIANCE.md, AI_USAGE_LOG.md, img/
 
 ## Quick start
 
-`docs/REPORT_GUIDE_MANGESH.md` maps evidence to the individual report. `docs/RUN_BOOK.md` is the end-to-end order of work: VMs, evidence runs, screenshots, report mapping and demo day. See `docs/SETUP_GUIDE.md` for the step-by-step VM setup. On a fresh Ubuntu 26.04 VM:
+`docs/RUN_BOOK.md` is the end-to-end order of work: VMs, evidence runs, screenshots, report mapping and demo day. See `docs/SETUP_GUIDE.md` for the step-by-step VM setup. On a fresh Ubuntu 26.04 VM:
 
 ```
 git clone https://github.com/Mangesh-Bhattacharya/sdn-dos-dm.git && cd sdn-dos-dm

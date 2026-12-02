@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="830" viewBox="0 0 1600 830" font-family="Helvetica, Arial, sans-serif">
+<rect width="1600" height="830" fill="#fff"/>
+<g text-anchor="middle">
+<rect x="545" y="20" width="510" height="125" rx="14" fill="#fff" stroke="#111" stroke-width="3.5"/>
+<text x="800" y="72" font-size="30" font-weight="bold">Ryu SDN Controller</text>
+<text x="800" y="112" font-size="21">Monitoring  -  Detection  -  Flow rules</text>
+<line x1="800" y1="145" x2="800" y2="272" stroke="#111" stroke-width="3.5"/>
+<text x="828" y="214" font-size="20" text-anchor="start">OpenFlow 1.3 control channel (TCP 6653)</text>
+<rect x="605" y="272" width="390" height="125" rx="14" fill="#fff" stroke="#111" stroke-width="3.5"/>
+<text x="800" y="327" font-size="30" font-weight="bold">Open vSwitch s1</text>
+<text x="800" y="368" font-size="21">OpenFlow 1.3, per-flow counters</text>
+<g stroke="#111" stroke-width="3"><line x1="800" y1="397" x2="213" y2="612"/><line x1="800" y1="397" x2="600" y2="612"/><line x1="800" y1="397" x2="987" y2="612"/><line x1="800" y1="397" x2="1373" y2="612"/></g>
+<rect x="70" y="612" width="286" height="145" rx="12" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="213" y="660" font-size="24" font-weight="bold">h1  10.0.0.1</text><text x="213" y="702" font-size="18">client or attacker</text><text x="213" y="726" font-size="18">(role set at run time)</text>
+<rect x="457" y="612" width="286" height="145" rx="12" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="600" y="660" font-size="24" font-weight="bold">h2  10.0.0.2</text><text x="600" y="702" font-size="18">client or attacker</text><text x="600" y="726" font-size="18">(role set at run time)</text>
+<rect x="844" y="612" width="286" height="145" rx="12" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="987" y="660" font-size="24" font-weight="bold">h3  10.0.0.3</text><text x="987" y="702" font-size="18">client or attacker</text><text x="987" y="726" font-size="18">(role set at run time)</text>
+<rect x="1230" y="612" width="286" height="145" rx="12" fill="#e8f3e8" stroke="#111" stroke-width="3"/>
+<text x="1373" y="660" font-size="24" font-weight="bold">h4  10.0.0.4</text><text x="1373" y="702" font-size="18">TARGET</text><text x="1373" y="726" font-size="18">(protected, never blocked)</text>
+<text x="800" y="805" font-size="18" font-style="italic">Isolated Mininet emulation  -  all hosts on one virtual switch  -  links 10 Mbit/s  -  any host except the target can be the attacker, chosen at run time</text>
+</g></svg>

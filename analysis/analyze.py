@@ -11,8 +11,12 @@ Definitions (use the same ones in the report):
   false block     drop_sent for a source that was not an attacker in this run (from
                   attackers.json; older runs fall back to the protected list).
   client loss     packet loss reported by each client's ping output.
+  pcap check      from target.pcap (tcpdump on the switch port facing the target,
+                  outside the controller): packets from each attacker that reached
+                  the target before, and after, its drop rule was confirmed. A working
+                  drop rule gives 0 (or only packets already in flight) after.
 """
-import json, os, re, sys
+import json, os, re, shutil, subprocess, sys
 import pandas as pd
 import yaml
 
@@ -48,6 +52,28 @@ def ping_loss(d):
         out[m.group(1)] = {"loss_pct": float(l.group(1)) if l else None,
                            "rtt_avg_ms": float(r.group(2)) if r else None,
                            "rtt_max_ms": float(r.group(3)) if r else None}
+    return out
+
+
+def pcap_check(d, t_epoch, conf, plan, target):
+    """Ground truth from target.pcap; independent of the controller's own logs."""
+    pcap = os.path.join(d, "target.pcap")
+    if not (os.path.exists(pcap) and shutil.which("tcpdump") and t_epoch is not None):
+        return {}
+    out = {}
+    for ip in plan:
+        c = conf[conf.src == ip]
+        if not len(c):
+            continue
+        t_conf = t_epoch + float(c.iloc[0].t)          # wall clock of the barrier reply
+        p = subprocess.run(["tcpdump", "-nn", "-tt", "-r", pcap, f"src host {ip} and dst host {target}"],
+                           capture_output=True, text=True)
+        ts = [float(line.split()[0]) for line in p.stdout.splitlines() if line[:1].isdigit()]
+        after = [t for t in ts if t > t_conf]
+        # allow 0.5 s for packets already queued in the 10 Mbit/s link when the rule landed
+        out[ip] = {"pkts_to_target_before_drop": len(ts) - len(after),
+                   "pkts_to_target_after_drop": len(after),
+                   "pkts_after_drop_excl_inflight_0.5s": len([t for t in after if t > t_conf + 0.5])}
     return out
 
 
@@ -92,6 +118,11 @@ def summarize(d):
         legit = (r.src not in plan) if plan else (r.src in protected)
         if legit:
             res["false_blocks"] += 1
+    target = None
+    if os.path.exists(pj):
+        target = json.load(open(pj)).get("target")
+    target = target or next(iter(protected), "10.0.0.4")
+    res["pcap_check"] = pcap_check(d, t_epoch, conf, plan, target)
     return res, sm, drops
 
 
@@ -107,6 +138,10 @@ def main():
     for h, p in res["client_ping"].items():
         print(f"{h} ping: loss {p['loss_pct']}%, avg rtt {p['rtt_avg_ms']} ms, max {p['rtt_max_ms']} ms")
     print("false blocks (drop rules on hosts that were not attacking):", res["false_blocks"])
+    for ip, p in res.get("pcap_check", {}).items():
+        print(f"pcap {ip} -> target: {p['pkts_to_target_before_drop']} pkts before drop, "
+              f"{p['pkts_to_target_after_drop']} after ({p['pkts_after_drop_excl_inflight_0.5s']} "
+              "excluding 0.5 s in flight)")
     json.dump(res, open(os.path.join(d, "summary.json"), "w"), indent=2)
     try:
         import matplotlib; matplotlib.use("Agg")

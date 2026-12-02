@@ -1,9 +1,14 @@
-"""dos_guard: SDN DoS detection and mitigation app (Ryu or os-ken, OpenFlow 1.3).
+"""dos_guard: SDN DoS detection and mitigation app for the Ryu controller (OpenFlow 1.3).
 
-Modules (per the Topic 7 design): Forwarding, Statistics, Detector, Mitigator, Logger.
-Run:  python3 scripts/osken_manager.py controller/dos_guard.py   (os-ken, Ubuntu 24.04+)
-      ryu-manager controller/dos_guard.py                        (Ryu, Ubuntu 22.04 and older)
+Modules (per the Topic 7 design, Rev. 2 architecture): Forwarding, Statistics,
+Detector, Mitigator, Logger. Statistics are collected on the switch (per-flow
+counters) and polled by the controller every poll_interval_s; data packets never
+pass through the controller, only the first packet of an unknown flow.
+
+Run:  ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py
+      (or sudo ./scripts/run_demo.sh <scenario>, which does this for you)
 Config: config/dos_guard.yaml (override path with DOS_GUARD_CONFIG).
+The os_ken import below is a development fallback only; the demo runs on Ryu 4.34.
 """
 import csv
 import os
@@ -19,7 +24,7 @@ try:
     from ryu.lib import hub
     from ryu.lib.packet import packet, ethernet, ether_types, ipv4
     from ryu.ofproto import ofproto_v1_3
-except ImportError:  # os-ken is the maintained fork
+except ImportError:  # development fallback only (os-ken, the maintained Ryu fork)
     from os_ken.base import app_manager
     from os_ken.controller import ofp_event
     from os_ken.controller.handler import CONFIG_DISPATCHER, MAIN_DISPATCHER, DEAD_DISPATCHER

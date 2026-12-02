@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="800" viewBox="0 0 1920 800" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#000"/></marker></defs>
+<rect width="1920" height="800" fill="#fff"/>
+<g fill="#fff" stroke="#000" stroke-width="5">
+<rect x="72" y="288" width="342" height="212" rx="18"/><rect x="550" y="288" width="342" height="212" rx="18"/>
+<rect x="1027" y="288" width="342" height="212" rx="18"/><rect x="1505" y="288" width="342" height="212" rx="18"/></g>
+<g text-anchor="middle">
+<text x="243" y="368" font-size="36" font-weight="bold">LEARN</text><text x="243" y="428" font-size="28">30 s baseline</text><text x="243" y="463" font-size="28">no blocking</text>
+<text x="721" y="368" font-size="36" font-weight="bold">MONITOR</text><text x="721" y="428" font-size="28">poll flow stats (1 s)</text><text x="721" y="463" font-size="28">PPS per source</text>
+<text x="1198" y="368" font-size="36" font-weight="bold">SUSPECT</text><text x="1198" y="428" font-size="28">PPS above T for</text><text x="1198" y="463" font-size="28">k samples in a row?</text>
+<text x="1676" y="368" font-size="36" font-weight="bold">BLOCK</text><text x="1676" y="418" font-size="26">drop all traffic from src</text><text x="1676" y="450" font-size="26">(prio 100, 60 s)</text><text x="1676" y="482" font-size="26">+ barrier + log</text>
+<text x="482" y="353" font-size="26">done</text><text x="960" y="353" font-size="26">PPS &gt; T</text><text x="1437" y="350" font-size="26">yes</text>
+<text x="1198" y="92" font-size="28">hard timeout expires: re-evaluate the source</text>
+<text x="960" y="660" font-size="28">no: counter resets</text>
+<text x="960" y="757" font-size="27" font-style="italic">Threshold  T = max(mean + 3 × sigma, 50 pps)  •  any source except the target h4 can be blocked</text>
+</g>
+<g stroke="#000" stroke-width="5" fill="none" marker-end="url(#a)">
+<line x1="414" y1="394" x2="546" y2="394"/><line x1="892" y1="394" x2="1023" y2="394"/><line x1="1369" y1="394" x2="1501" y2="394"/>
+<polyline points="1198,500 1198,605 720,605 720,505"/>
+<polyline points="1676,288 1676,131 720,131 720,284" stroke-dasharray="28 16"/></g>
+</svg>

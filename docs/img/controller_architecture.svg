@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1130" viewBox="0 0 1700 1130" font-family="Helvetica, Arial, sans-serif">
+<defs>
+ <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
+ <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#777"/></marker>
+</defs>
+<rect width="1700" height="1130" fill="#fff"/>
+<text x="850" y="42" text-anchor="middle" font-size="28" font-weight="bold">Team 7 – SDN-Based DoS Detection and Mitigation: System Architecture (Rev. 2)</text>
+
+<!-- Controller -->
+<rect x="60" y="70" width="1180" height="330" rx="14" fill="#f4f6fb" stroke="#111" stroke-width="3"/>
+<text x="650" y="108" text-anchor="middle" font-size="26" font-weight="bold">Ryu SDN Controller (ryu-manager dos_guard.py, Python 3)</text>
+<text x="650" y="136" text-anchor="middle" font-size="17">Control plane – runs the detection and mitigation logic; never carries the data traffic</text>
+<g font-size="16" text-anchor="middle">
+ <rect x="85" y="158" width="210" height="150" rx="8" fill="#fff" stroke="#111" stroke-width="2"/>
+ <text x="190" y="186" font-weight="bold" font-size="18">Forwarding</text>
+ <text x="190" y="212">L2 learning switch</text><text x="190" y="234">installs 1 forward rule per</text><text x="190" y="256">(src IP, dst IP) pair</text><text x="190" y="282">→ per-source counters</text>
+ <rect x="315" y="158" width="210" height="150" rx="8" fill="#fff" stroke="#111" stroke-width="2"/>
+ <text x="420" y="186" font-weight="bold" font-size="18">Statistics</text>
+ <text x="420" y="212">polls switch every 1 s</text><text x="420" y="234">(Flow + Port Stats)</text><text x="420" y="256">counter Δ / Δt</text><text x="420" y="282">= packets/s per source</text>
+ <rect x="545" y="158" width="210" height="150" rx="8" fill="#fff" stroke="#111" stroke-width="2"/>
+ <text x="650" y="186" font-weight="bold" font-size="18">Detector</text>
+ <text x="650" y="212">30 s baseline, then</text><text x="650" y="234">T = max(μ + 3σ, 50 pps)</text><text x="650" y="256">flag ANY source above T</text><text x="650" y="282">for k = 3 samples in a row</text>
+ <rect x="775" y="158" width="210" height="150" rx="8" fill="#fff" stroke="#111" stroke-width="2"/>
+ <text x="880" y="186" font-weight="bold" font-size="18">Mitigator</text>
+ <text x="880" y="212">drop rule for the flagged</text><text x="880" y="234">source IP (prio 100,</text><text x="880" y="256">hard timeout 60 s) +</text><text x="880" y="282">Barrier to confirm</text>
+ <rect x="1005" y="158" width="210" height="150" rx="8" fill="#fff" stroke="#111" stroke-width="2"/>
+ <text x="1110" y="186" font-weight="bold" font-size="18">Logger</text>
+ <text x="1110" y="212">samples.csv (every poll)</text><text x="1110" y="234">events.csv (detected,</text><text x="1110" y="256">drop sent / confirmed /</text><text x="1110" y="282">expired, port stats)</text>
+</g>
+<g stroke="#111" stroke-width="2" marker-end="url(#a)"><line x1="525" y1="233" x2="543" y2="233"/><line x1="755" y1="233" x2="773" y2="233"/></g>
+<text x="650" y="338" text-anchor="middle" font-size="16" font-style="italic">Mitigation is generic, not per host: the source to block is whatever IP the Detector flags at run time.</text>
+<text x="650" y="362" text-anchor="middle" font-size="16" font-style="italic">Only the target 10.0.0.4 is excluded (its SYN-ACK replies look like a flood). When a drop rule expires the source is re-evaluated.</text>
+
+<!-- Offline analysis -->
+<rect x="1280" y="70" width="380" height="680" rx="14" fill="#fafafa" stroke="#777" stroke-width="2.5" stroke-dasharray="10 6"/>
+<text x="1470" y="106" text-anchor="middle" font-size="22" font-weight="bold">Outside the control loop</text>
+<text x="1470" y="132" text-anchor="middle" font-size="16">(not imported by the controller)</text>
+<g font-size="16">
+ <rect x="1305" y="155" width="330" height="150" rx="8" fill="#fff" stroke="#777" stroke-width="2"/>
+ <text x="1470" y="183" text-anchor="middle" font-weight="bold" font-size="18">tcpdump  →  Wireshark</text>
+ <text x="1320" y="210">scenario.py starts tcpdump on the</text><text x="1320" y="232">target's switch port → target.pcap</text><text x="1320" y="254">Ground truth: did attack packets still</text><text x="1320" y="276">reach h4 after the drop rule?</text>
+ <rect x="1305" y="330" width="330" height="170" rx="8" fill="#fff" stroke="#777" stroke-width="2"/>
+ <text x="1470" y="358" text-anchor="middle" font-weight="bold" font-size="18">pandas + matplotlib</text>
+ <text x="1320" y="385">analyze.py runs after each run</text><text x="1320" y="407">(called by run_demo.sh): reads</text><text x="1320" y="429">samples.csv, events.csv, pcap →</text><text x="1320" y="451">detection time, false blocks,</text><text x="1320" y="473">pps graph (pps.png)</text>
+ <rect x="1305" y="525" width="330" height="200" rx="8" fill="#fff" stroke="#777" stroke-width="2"/>
+ <text x="1470" y="553" text-anchor="middle" font-weight="bold" font-size="18">Traffic generation (in hosts)</text>
+ <text x="1320" y="580">iperf / ping: legitimate traffic</text><text x="1320" y="602">hping3 -S --flood: attack</text><text x="1320" y="630" font-weight="bold">Attacker chosen at run time:</text><text x="1320" y="652">ATTACKERS=h3,h2  or  =random SEED=7</text><text x="1320" y="674">any order, optional STAGGER_S</text><text x="1320" y="696">(any host except the target)</text>
+</g>
+<line x1="1215" y1="270" x2="1303" y2="400" stroke="#777" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#g)"/>
+<text x="1240" y="410" font-size="14" fill="#555">CSV logs</text>
+
+<!-- OpenFlow channel -->
+<line x1="560" y1="402" x2="560" y2="548" stroke="#111" stroke-width="3" marker-end="url(#a)"/>
+<line x1="740" y1="548" x2="740" y2="402" stroke="#111" stroke-width="3" marker-end="url(#a)"/>
+<rect x="440" y="412" width="420" height="28" fill="#fff"/><text x="650" y="432" text-anchor="middle" font-size="18" font-weight="bold">OpenFlow 1.3 control channel (TCP 6653)</text>
+<g font-size="15">
+ <text x="545" y="462" text-anchor="end" font-weight="bold">Controller → switch</text>
+ <text x="545" y="484" text-anchor="end">FlowStatsRequest, PortStatsRequest (1 s)</text>
+ <text x="545" y="506" text-anchor="end">FlowMod: forward rule / drop rule</text>
+ <text x="545" y="528" text-anchor="end">BarrierRequest (confirms the drop)</text>
+ <text x="755" y="462" font-weight="bold">Switch → controller</text>
+ <text x="755" y="484">Flow/Port StatsReply: counters only, not packets</text>
+ <text x="755" y="506">PacketIn: only the FIRST packet of an unknown flow</text>
+ <text x="755" y="528">BarrierReply, FlowRemoved (drop expired)</text>
+</g>
+
+<!-- Switch -->
+<rect x="300" y="552" width="700" height="238" rx="14" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="650" y="588" text-anchor="middle" font-size="25" font-weight="bold">Open vSwitch s1 (OpenFlow 1.3) – data plane</text>
+<text x="650" y="614" text-anchor="middle" font-size="16" fill="#1a5e1a" font-weight="bold">STATISTICS COLLECTION POINT: per-flow packet/byte counters kept in the switch</text>
+<g font-size="16">
+ <rect x="330" y="630" width="640" height="140" fill="#f8f8f8" stroke="#111"/>
+ <line x1="330" y1="662" x2="970" y2="662" stroke="#111"/><line x1="430" y1="630" x2="430" y2="770" stroke="#111"/><line x1="720" y1="630" x2="720" y2="770" stroke="#111"/>
+ <text x="380" y="652" text-anchor="middle" font-weight="bold">Priority</text><text x="575" y="652" text-anchor="middle" font-weight="bold">Match</text><text x="845" y="652" text-anchor="middle" font-weight="bold">Action</text>
+ <text x="380" y="690" text-anchor="middle">100</text><text x="440" y="690">ipv4_src = flagged IP</text><text x="730" y="690">DROP (hard timeout 60 s)</text>
+ <text x="380" y="726" text-anchor="middle">10</text><text x="440" y="726">in_port, ipv4_src, ipv4_dst</text><text x="730" y="726">output port + count</text>
+ <text x="380" y="760" text-anchor="middle">0</text><text x="440" y="760">table-miss (anything else)</text><text x="730" y="760">to controller</text>
+</g>
+
+<!-- Hosts -->
+<g stroke="#111" stroke-width="2.5"><line x1="420" y1="790" x2="185" y2="900"/><line x1="560" y1="790" x2="525" y2="900"/><line x1="740" y1="790" x2="865" y2="900"/><line x1="880" y1="790" x2="1205" y2="900"/></g>
+<text x="650" y="850" text-anchor="middle" font-size="15" font-style="italic">all links 10 Mbit/s (TCLink)</text>
+<g text-anchor="middle">
+ <rect x="60" y="900" width="250" height="120" rx="10" fill="#fff" stroke="#111" stroke-width="2.5"/>
+ <text x="185" y="935" font-size="21" font-weight="bold">h1  10.0.0.1</text><text x="185" y="964" font-size="16">client or attacker</text><text x="185" y="988" font-size="16">(role set at run time)</text>
+ <rect x="400" y="900" width="250" height="120" rx="10" fill="#fff" stroke="#111" stroke-width="2.5"/>
+ <text x="525" y="935" font-size="21" font-weight="bold">h2  10.0.0.2</text><text x="525" y="964" font-size="16">client or attacker</text><text x="525" y="988" font-size="16">(role set at run time)</text>
+ <rect x="740" y="900" width="250" height="120" rx="10" fill="#fff" stroke="#111" stroke-width="2.5"/>
+ <text x="865" y="935" font-size="21" font-weight="bold">h3  10.0.0.3</text><text x="865" y="964" font-size="16">client or attacker</text><text x="865" y="988" font-size="16">(role set at run time)</text>
+ <rect x="1080" y="900" width="250" height="120" rx="10" fill="#e8f3e8" stroke="#111" stroke-width="2.5"/>
+ <text x="1205" y="935" font-size="21" font-weight="bold">h4  10.0.0.4</text><text x="1205" y="964" font-size="16">TARGET (fixed)</text><text x="1205" y="988" font-size="16">tcpdump capture point</text>
+</g>
+<text x="850" y="1075" text-anchor="middle" font-size="17" font-style="italic">Isolated Mininet emulation inside one Ubuntu VM – one virtual switch – no attack traffic leaves the VM</text>
+<text x="850" y="1105" text-anchor="middle" font-size="17" font-style="italic">Scalability: data packets stay in the switch; the controller sees counters once per second and one PacketIn per new flow, never the flood itself.</text>
+</svg>
