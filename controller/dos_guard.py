@@ -169,7 +169,19 @@ class DosGuard(_Base):
         msg, dp = ev.msg, ev.msg.datapath
         ofp = dp.ofproto
         self.log.event(self.now() - self.t0, "of_error", detail=f"type={msg.type} code={msg.code}")
-        if msg.type == ofp.OFPET_METER_MOD_FAILED or (
+        if msg.type == ofp.OFPET_METER_MOD_FAILED and msg.code == ofp.OFPMMFC_METER_EXISTS:
+            # The controller was restarted while the switch kept running, so meter 1 from
+            # the previous run is still there: overwrite it with this run's rate and keep
+            # the metered table-miss (falling back to unmetered here would let a flood
+            # of Packet-Ins swamp the controller).
+            p = dp.ofproto_parser
+            band = p.OFPMeterBandDrop(rate=int(self.cfg["pin_meter_pps"]), burst_size=0)
+            dp.send_msg(p.OFPMeterMod(dp, command=ofp.OFPMC_MODIFY, flags=ofp.OFPMF_PKTPS,
+                                      meter_id=METER_ID, bands=[band]))
+            self.log.event(self.now() - self.t0, "meter_reused",
+                           detail=f"meter {METER_ID} kept from previous run, rate set to "
+                                  f"{self.cfg['pin_meter_pps']} pps")
+        elif msg.type == ofp.OFPET_METER_MOD_FAILED or (
                 msg.type == ofp.OFPET_BAD_INSTRUCTION and msg.code == ofp.OFPBIC_UNSUP_INST):
             # switch without meter support: keep working, without the Packet-In cap
             self._install_table_miss(dp, metered=False)
