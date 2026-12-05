@@ -214,7 +214,7 @@ def main():
             ax.axvline(r.t, c="r", alpha=.4)
         for e in res.get("port_blocks", {}).values():
             ax.axvline(e["drop_sent_t_s"], c="m", ls="--", alpha=.7, label="port block")
-        ax.set_yscale("symlog"); ax.set_xlabel("time (s)"); ax.set_ylabel("packets/s per source")
+        ax.set_yscale("symlog"); ax.set_ylim(bottom=0); ax.set_xlabel("time (s)"); ax.set_ylabel("packets/s per source")
         ax.legend(fontsize=7)
         fig.savefig(os.path.join(d, "pps.png"), dpi=150, bbox_inches="tight")
         print("plot:", os.path.join(d, "pps.png"))

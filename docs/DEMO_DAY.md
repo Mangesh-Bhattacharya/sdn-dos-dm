@@ -12,17 +12,18 @@ cd ~/Documents/sdn-dos-dm
 
 ---
 
-## 0. The 15-minute run sheet (slot is 15 minutes, total)
+## 0. The 15-minute run sheet (slot is 15 minutes, total; the professor allows 2 slides)
 
 | Time | What | Who drives |
 |---|---|---|
-| Before the slot | Laptop on the projector; Terminals 1 and 2 already running (section 5A) so the 30 s baseline is learned | Lead |
-| 0:00 to 6:15 | 8 slides, about 45 s each (timings are in each slide's speaker notes) | Speakers take turns |
-| 6:15 to 13:00 | Live demo, section 5A: the panel picks the attacker | Lead at the keyboard, one speaker narrates |
-| 13:00 to 15:00 | Questions. Backup slides (results table, tuning, topology, limits) sit after the closing slide | Whoever is asked |
+| Before the slot | Laptop on the projector; Terminals 1, 2 and 3 already running (section 5A) so the 30 s baseline is learned | Lead |
+| 0:00 to 2:30 | Slide 1, how it works: architecture, where statistics live, detection, blocking | One speaker |
+| 2:30 to 4:30 | Slide 2, what it did on our VM: measured results and the graph | Second speaker |
+| 4:30 to 12:00 | Live demo, section 5A: the panel picks the attacker; spoofed flood; a live setting change if asked | Lead at the keyboard, one speaker narrates |
+| 12:00 to 15:00 | Questions (section 10 has short answers) | Whoever is asked |
 
-Rehearse with a timer until the slides end before 6:30. If the demo runs long, skip the spoofed
-flood (step 4 of 5A) rather than cutting questions. Change a setting live only if asked (section 6).
+Rehearse with a timer until the two slides end before 4:30. If the demo runs long, skip the spoofed
+flood (step 4 of 5A) rather than cutting questions.
 
 ---
 
