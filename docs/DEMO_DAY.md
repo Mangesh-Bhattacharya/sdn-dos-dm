@@ -13,18 +13,23 @@ cd ~/github/sdn-dos-dm
 
 ---
 
-## 0. The 15-minute run sheet (slot is 15 minutes, total; the professor allows 2 slides)
+## 0. The run sheet (format from the instructor's announcement)
+
+The slot is about 35 minutes: a 5-minute presentation (2 slides at most), a 15-minute **live**
+demo, then 10 to 15 minutes of questions in which the instructor may ask **any** member to change
+a demo parameter. A recorded video instead of the live demo loses the whole demo mark (15%).
+If something fails live, keep going and explain what broke and why (section 9).
 
 | Time | What | Who drives |
 |---|---|---|
-| Before the slot | Laptop on the projector; Terminals 1, 2 and 3 already running (section 5A) so the 30 s baseline is learned | Lead |
-| 0:00 to 2:30 | Slide 1, how it works: architecture, where statistics live, detection, blocking | One speaker |
-| 2:30 to 4:30 | Slide 2, what it did on our VM: measured results and the graph | Second speaker |
-| 4:30 to 12:00 | Live demo, section 5A: the panel picks the attacker; spoofed flood; a live setting change if asked | Lead at the keyboard, one speaker narrates |
-| 12:00 to 15:00 | Questions (section 10 has short answers) | Whoever is asked |
+| 1:35 PM at the latest (15 min before 1:50) | In SIR4150; laptop on the projector; Terminals 1, 2 and 3 running (section 4) so the 30 s baseline is learned. A member attending online is already connected | Lead |
+| 0:00 to 2:30 | Slide 1, how it works | Speaker A |
+| 2:30 to 5:00 | Slide 2, what it did on our VM | Speaker B |
+| 5:00 to 20:00 | Live demo, section 5 (timed steps) | Lead at the keyboard, Speaker C narrates |
+| 20:00 to 35:00 | Questions and live changes: sections 6, 8 and 10. Whoever is asked types | Everyone |
 
-Rehearse with a timer until the two slides end before 4:30. If the demo runs long, skip the spoofed
-flood (step 4 of 5A) rather than cutting questions.
+Every member must be able to do sections 5, 6 and 8.4 alone: rehearse with each person at the
+keyboard in turn.
 
 ---
 
@@ -69,7 +74,7 @@ Fill in names when the team confirms. Each person must be able to do sections 4,
   ```
 - [ ] Run the unit tests: `python3 -m pytest -q tests` (22 passed).
 - [ ] Run every scripted scenario once (section 7) and keep the `results/` folders as evidence.
-- [ ] Rehearsal 1: full 15-minute run (section 0) with all four members and a timer, each person runs their part.
+- [ ] Rehearsal 1: the full slot (section 0) with all four members and a timer: 5 min slides, 15 min demo, 10 min of questions where someone else picks what to change.
 - [ ] Rehearsal 2: the instructor's surprises. Someone else picks the attacker, the flood type and
       a parameter to change; whoever is called on runs it from this sheet.
 - [ ] Rehearse one failure: kill the controller mid-demo and explain what happens (section 9).
@@ -128,7 +133,72 @@ Terminal 1 prints every controller event in colour as it happens:
 
 ---
 
-## 5A. The 6-minute live demo (use this on 9 December)
+## 5. The 15-minute live demo (use this on 9 December)
+
+Type these at the `mininet>` prompt in Terminal 2. Terminals were started before the slot, so
+`BASELINE_LEARNED` is already in Terminal 1. Times are from the start of the demo.
+
+```text
+# 1. (0:00 to 1:30) Show the network
+nodes
+net
+pingall                                   # 0% dropped: everyone reaches everyone
+
+# 2. (1:30 to 2:00) Normal traffic to the target, before the attack
+h1 ping -c 5 10.0.0.4                     # 0% loss
+
+# 3. (2:00 to 4:00) Attack: ask the instructor to pick ANY host except h4
+h3 hping3 -S -p 80 --flood 10.0.0.4 &     # TCP SYN flood from h3
+#    Terminal 1 within about 3 s: DETECTED 10.0.0.3 ... DROP_CONFIRMED
+#    Terminal 3: priority=100,ip,nw_src=10.0.0.3 actions=drop, n_packets climbing
+
+# 4. (4:00 to 5:30) Mitigation works: legitimate client fine, attacker cut off
+h1 ping -c 5 10.0.0.4                     # 0% loss
+h3 ping -c 3 10.0.0.4                     # 100% loss: h3 is blocked
+
+# 5. (5:30 to 7:30) A second attacker, different order and flood type
+h2 hping3 --udp -p 53 --flood 10.0.0.4 &  # UDP flood, also blocked
+h1 hping3 --icmp --flood 10.0.0.4 &       # ICMP flood: even the "client" can attack
+
+# 6. (7:30 to 9:30) Spoofed random source addresses (the hard case)
+h2 hping3 -S -p 80 --flood --rand-source 10.0.0.4 &
+#    Terminal 1: PORT_DETECTED 1:2 ... PORT_DROP_CONFIRMED
+#    Terminal 3: priority=110,in_port=2 actions=drop
+
+# 7. (9:30 to 10:00) Stop the attacks
+h1 pkill hping3
+h2 pkill hping3
+h3 pkill hping3
+#    after 60 s Terminal 1 shows DROP_EXPIRED and traffic from that host flows again
+
+# 8. (10:00 to 11:00) Unblock a host by hand, then show it is reachable again
+sh ovs-ofctl -O OpenFlow13 --strict del-flows s1 "priority=100,ip,nw_src=10.0.0.3"
+h3 ping -c 3 10.0.0.4
+
+# 9. (11:00 to 13:30) Change a parameter live (Terminal 1, section 6), then attack again
+#    Terminal 1: Ctrl + C, then
+#      sed -i 's/^k: .*/k: 5/; s/^baseline_s: .*/baseline_s: 10/' config/dos_guard.yaml
+#      sudo ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py
+#    wait for BASELINE_LEARNED (10 s), then from a host that is not blocked:
+h1 hping3 -S -p 80 --flood 10.0.0.4 &     # DETECTED now needs 5 samples: about 5 s instead of 3
+h1 pkill hping3
+
+# 10. (13:30 to 15:00) Evidence outside the control loop
+h4 tcpdump -n -i h4-eth0 -c 5             # packets reaching the target right now
+sh grep -v port_stats results/events.csv | tail -15
+exit
+```
+
+Afterwards: `git checkout config/dos_guard.yaml` to restore the defaults.
+
+Then stop Terminal 1 (Ctrl + C) and Terminal 3 (Ctrl + C), and run `sudo ./scripts/cleanup.sh`.
+
+Note: once a host is blocked, it cannot reach h4 for 60 seconds. Pick the next attacker from
+hosts that are not blocked, or unblock by hand (section 8.4).
+
+---
+
+## 5A. Short version (only if the demo has to be cut down)
 
 Start before the slot, so detection is already active when you begin:
 
@@ -173,55 +243,6 @@ git checkout config/dos_guard.yaml                                    # afterwar
 ```
 
 Pick a host for the next attack that is not already blocked (a block lasts 60 s).
-
-## 5. The full live demo (rehearsals, or a longer slot)
-
-Type these at the `mininet>` prompt in Terminal 2. Wait for `BASELINE_LEARNED` in Terminal 1
-before step 3.
-
-```text
-# 1. Show the network
-nodes
-net
-pingall                                   # 0% dropped: everyone reaches everyone
-
-# 2. Normal traffic to the target, before the attack
-h1 ping -c 5 10.0.0.4                     # 0% loss
-
-# 3. Attack: the instructor or panel picks ANY host except h4
-h3 hping3 -S -p 80 --flood 10.0.0.4 &     # TCP SYN flood from h3
-#    Terminal 1 within about 3 s: DETECTED 10.0.0.3 ... DROP_CONFIRMED
-#    Terminal 3: priority=100,ip,nw_src=10.0.0.3 actions=drop, n_packets climbing
-
-# 4. Mitigation works: legitimate client fine, attacker cut off
-h1 ping -c 5 10.0.0.4                     # 0% loss
-h3 ping -c 3 10.0.0.4                     # 100% loss: h3 is blocked
-
-# 5. A second attacker, different order and flood type
-h2 hping3 --udp -p 53 --flood 10.0.0.4 &  # UDP flood, also blocked
-h1 hping3 --icmp --flood 10.0.0.4 &       # ICMP flood: even the "client" can attack
-
-# 6. Spoofed random source addresses (the hard case)
-h2 hping3 -S -p 80 --flood --rand-source 10.0.0.4 &
-#    Terminal 1: PORT_DETECTED 1:2 ... PORT_DROP_CONFIRMED
-#    Terminal 3: priority=110,in_port=2 actions=drop
-
-# 7. Stop the attacks
-h1 pkill hping3
-h2 pkill hping3
-h3 pkill hping3
-#    after 60 s Terminal 1 shows DROP_EXPIRED and traffic from that host flows again
-
-# 8. Leave cleanly
-exit
-```
-
-Then stop Terminal 1 (Ctrl + C) and Terminal 3 (Ctrl + C), and run `sudo ./scripts/cleanup.sh`.
-
-Note: once a host is blocked, it cannot reach h4 for 60 seconds. Pick the next attacker from
-hosts that are not blocked, or unblock by hand (section 8.4).
-
----
 
 ## 6. "Change a parameter and show the result" (live)
 
