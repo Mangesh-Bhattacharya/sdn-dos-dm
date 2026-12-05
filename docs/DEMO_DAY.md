@@ -2,12 +2,13 @@
 
 **Slot:** Wednesday 9 December 2026, 1:50 PM, room SIR4150 (Team 7, Denial of Service Attacks).
 **Project:** SDN-Based Denial of Service Attack Detection and Mitigation (Ryu + Mininet).
+**Repo on the demo machine:** `~/github/sdn-dos-dm` (Ubuntu under Windows Terminal; the kernel datapath works there, as the 5 Dec runs show).
 
 Every command below was run on Ryu 4.34 with Mininet and Open vSwitch before it was written
 here. All commands run inside the Ubuntu VM, from the repository folder:
 
 ```bash
-cd ~/Documents/sdn-dos-dm
+cd ~/github/sdn-dos-dm
 ```
 
 ---
@@ -60,7 +61,7 @@ Fill in names when the team confirms. Each person must be able to do sections 4,
 - [ ] Confirm slot (1:50 PM, SIR4150) and roles with all four members, in writing.
 - [ ] On VM-A, get the latest code and install Ryu (needs internet, takes 5 to 10 minutes):
   ```bash
-  cd ~/Documents/sdn-dos-dm
+  cd ~/github/sdn-dos-dm
   git pull
   sudo python3 scripts/setup_lab.py          # installs Ryu 4.34, Mininet, OVS, hping3, tcpdump
   sudo python3 scripts/setup_lab.py --check  # every row must say ok
@@ -86,7 +87,7 @@ Fill in names when the team confirms. Each person must be able to do sections 4,
 ### 3.3 In the room (arrive 1:30 PM, 20 minutes before the slot)
 
 - [ ] Connect to the projector, mirror the display, open the slides.
-- [ ] Open three terminals in the VM, all in `~/Documents/sdn-dos-dm`, and run `sudo -v` once.
+- [ ] Open three terminals in the VM, all in `~/github/sdn-dos-dm`, and run `sudo -v` once.
 - [ ] Start Terminal 1 and Terminal 2 (section 5, step 1) **before** you are called, so the
       30-second baseline is already learned when the demo begins.
 
@@ -96,7 +97,7 @@ Fill in names when the team confirms. Each person must be able to do sections 4,
 
 ```bash
 # Every terminal
-cd ~/Documents/sdn-dos-dm
+cd ~/github/sdn-dos-dm
 sudo ./scripts/cleanup.sh                     # clean start (only once, in Terminal 1)
 
 # Terminal 1: the Ryu controller (start this first)
@@ -132,7 +133,7 @@ Terminal 1 prints every controller event in colour as it happens:
 Start before the slot, so detection is already active when you begin:
 
 ```bash
-cd ~/Documents/sdn-dos-dm && sudo ./scripts/cleanup.sh
+cd ~/github/sdn-dos-dm && sudo ./scripts/cleanup.sh
 sudo ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py   # Terminal 1: wait for BASELINE_LEARNED
 sudo python3 topology/build_topology.py                                 # Terminal 2
 sudo ./scripts/show_flows.sh                                            # Terminal 3
