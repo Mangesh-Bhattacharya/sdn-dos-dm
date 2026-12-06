@@ -12,9 +12,9 @@ provided, set up logging, then hand the app list to os_ken.base.app_manager.
     python3 scripts/osken_manager.py --ofp-tcp-listen-port 6653 controller/dos_guard.py
     python3 scripts/osken_manager.py --verbose controller/dos_guard.py
 
-On Ubuntu 22.04 and older, where Ryu still installs, `ryu-manager` works and
-run_demo.sh prefers it. This script is what makes the lab run on Ubuntu 24.04
-and newer, where Ryu cannot be installed at all.
+Development fallback only. The graded demo runs on Ryu 4.34 (`ryu-manager`), which
+scripts/setup_lab.py installs in its own Python 3.9 environment (/opt/ryu-env) on any
+Ubuntu release; run_demo.sh always prefers it and warns when it falls back to this.
 """
 import sys
 
@@ -34,6 +34,10 @@ def main(args=None):
     # a circular import, because app_manager imports Datapath back out of it.
     import os_ken.flags                              # noqa: F401
     from os_ken.base.app_manager import AppManager
+    try:                                             # --wsapi-host/--wsapi-port for controller/dashboard.py
+        import os_ken.app.wsgi                       # noqa: F401
+    except ImportError:
+        pass
 
     # These two were registered by ryu-manager itself, not by the library, so
     # they have to be registered here or the app name is rejected as unknown.

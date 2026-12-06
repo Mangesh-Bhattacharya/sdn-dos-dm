@@ -2,6 +2,9 @@
 # One command demo: controller + topology + scenario. Run from the repo root with sudo.
 #   sudo ./scripts/run_demo.sh [baseline|single|dual|triple|mixed|spoof|custom] [kernel|user] [A|B]
 # The topology profile defaults to A, and to B automatically for the triple scenario.
+# Env: ATTACKERS, STAGGER_S, SEED, SPOOF (see scripts/scenario.py)
+#      GUI=1  also start the read-only live dashboard (controller/dashboard.py) on
+#             http://127.0.0.1:8080/ (GUI_HOST / GUI_PORT to change; 0.0.0.0 only on a host-only network)
 set -euo pipefail
 SCEN=${1:-single}; DP=${2:-kernel}; PROF=${3:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
@@ -9,6 +12,11 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 if [ -z "$PROF" ]; then
   if [ "$SCEN" = "triple" ]; then PROF=B; else PROF=A; fi
 fi
+case "$SCEN" in
+  baseline|single|dual|triple|mixed|spoof|custom) ;;
+  *) echo "scenario must be one of baseline single dual triple mixed spoof custom"; exit 1 ;;
+esac
+case "$DP" in kernel|user) ;; *) echo "datapath must be kernel or user"; exit 1 ;; esac
 case "$PROF" in
   A) TOPO=topology/topic7.yaml;   CFG_IN=config/dos_guard.yaml   ;;
   B) TOPO=topology/topic7_b.yaml; CFG_IN=config/dos_guard_b.yaml ;;
@@ -41,10 +49,22 @@ c = yaml.safe_load(open(src)); c["log_dir"] = out
 yaml.safe_dump(c, open(f"{out}/run_config.yaml", "w"))
 PY
 
-echo "profile $PROF | topology $TOPO | config $CFG_IN | controller ${MGR[*]}" | tee "$OUT/run_info.txt"
-DOS_GUARD_CONFIG="$OUT/run_config.yaml" "${MGR[@]}" --ofp-tcp-listen-port 6653 controller/dos_guard.py \
+APPS=(controller/dos_guard.py)
+WSAPI=()
+if [ "${GUI:-0}" = "1" ]; then
+  APPS+=(controller/dashboard.py)
+  WSAPI=(--wsapi-host "${GUI_HOST:-127.0.0.1}" --wsapi-port "${GUI_PORT:-8080}")
+fi
+echo "profile $PROF | topology $TOPO | config $CFG_IN | controller ${MGR[*]} | apps ${APPS[*]}" | tee "$OUT/run_info.txt"
+DOS_GUARD_CONFIG="$OUT/run_config.yaml" "${MGR[@]}" --ofp-tcp-listen-port 6653 "${WSAPI[@]}" "${APPS[@]}" \
   > "$OUT/controller.log" 2>&1 &
 CPID=$!; sleep 3
+if ! kill -0 "$CPID" 2>/dev/null; then
+  echo "controller exited at start; see $OUT/controller.log:"; tail -20 "$OUT/controller.log"; exit 1
+fi
+if [ "${GUI:-0}" = "1" ]; then
+  echo "dashboard: http://${GUI_HOST:-127.0.0.1}:${GUI_PORT:-8080}/  (read only; open it in the VM's browser)"
+fi
 trap 'kill $CPID 2>/dev/null; ./scripts/cleanup.sh >/dev/null 2>&1' EXIT
 SCEN=$SCEN OUT="$OUT" TOPO="$TOPO" \
   python3 topology/build_topology.py --config "$TOPO" --datapath "$DP" --script scripts/scenario.py \

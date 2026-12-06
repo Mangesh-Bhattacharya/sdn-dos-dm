@@ -97,12 +97,18 @@ def pcap_spoof_check(d, t_epoch, ev, known_ips, target):
             "after_excl_inflight_0.5s": len([t for t in after if t > t_conf + 0.5])}
 
 
+def plan_of(d):
+    pj = os.path.join(d, "attackers.json")
+    return json.load(open(pj)).get("attackers", []) if os.path.exists(pj) else []
+
+
 def summarize(d):
     ev, sm, cfg = load_run(d)
     protected = set(cfg.get("protected", ["10.0.0.1", "10.0.0.4"]))
     plan = {}
     pj = os.path.join(d, "attackers.json")
-    if os.path.exists(pj):
+    has_plan = os.path.exists(pj)        # a scripted run: its attacker list is the ground truth,
+    if has_plan:                         # even when it is empty (baseline: every block is false)
         plan = {a["ip"]: a for a in json.load(open(pj))["attackers"]}
     drops = ev[ev.event == "drop_sent"]
     conf = ev[ev.event == "drop_confirmed"]
@@ -135,7 +141,7 @@ def summarize(d):
             if m:
                 entry["barrier_ms"] = float(m.group(1))
         res["blocked"][r.src] = entry
-        legit = (r.src not in plan) if plan else (r.src in protected)
+        legit = (r.src not in plan) if has_plan else (r.src in protected)
         if legit:
             res["false_blocks"] += 1
     target, spoofed = None, False
@@ -157,7 +163,7 @@ def summarize(d):
             if m:
                 entry["barrier_ms"] = float(m.group(1))
         res["port_blocks"][r.src] = entry
-        if plan and r.src not in port_of:
+        if has_plan and r.src not in port_of:
             res["false_blocks"] += 1
     target = target or next(iter(protected), "10.0.0.4")
     res["pcap_check"] = {} if spoofed else pcap_check(d, t_epoch, conf, plan, target)
@@ -171,7 +177,10 @@ def main():
     d = sys.argv[1]
     res, sm, drops = summarize(d)
     print(f"run: {res['run']}")
-    print(f"threshold T = {res['threshold_pps']} pps; attack started at t = {res['attack_t_s']} s ({res['attack_t_method']})")
+    if not res["attackers"] and os.path.exists(os.path.join(d, "attackers.json")):
+        print(f"threshold T = {res['threshold_pps']} pps; no attackers in this run (false-positive check)")
+    else:
+        print(f"threshold T = {res['threshold_pps']} pps; attack started at t = {res['attack_t_s']} s ({res['attack_t_method']})")
     for src, e in res["blocked"].items():
         print(f"{src}: detection {e.get('detection_time_s')} s, barrier {e.get('barrier_ms')} ms")
     for port, e in res.get("port_blocks", {}).items():
@@ -179,8 +188,10 @@ def main():
               f"{e.get('detection_time_s')} s, barrier {e.get('barrier_ms')} ms")
     if not res["blocked"] and not res.get("port_blocks"):
         print("no drop rules installed")
+    names = {a.get("name") for a in plan_of(d)}
     for h, p in res["client_ping"].items():
-        print(f"{h} ping: loss {p['loss_pct']}%, avg rtt {p['rtt_avg_ms']} ms, max {p['rtt_max_ms']} ms")
+        note = " (this host was an attacker in this run, so it was blocked)" if h in names else ""
+        print(f"{h} ping: loss {p['loss_pct']}%, avg rtt {p['rtt_avg_ms']} ms, max {p['rtt_max_ms']} ms{note}")
     print("false blocks (drop rules on hosts that were not attacking):", res["false_blocks"])
     sc = res.get("pcap_spoof_check")
     if sc:
@@ -208,7 +219,7 @@ def main():
                     label=f"{rest.src.nunique()} other sources (sum)")
         if res["threshold_pps"]:
             ax.axhline(res["threshold_pps"], ls="--", c="k", label="threshold T")
-        if res["attack_t_s"] is not None:
+        if res["attack_t_s"] is not None and (res["attackers"] or not os.path.exists(os.path.join(d, "attackers.json"))):
             ax.axvline(res["attack_t_s"], c="g", ls=":", label="attack start")
         for _, r in drops.iterrows():
             ax.axvline(r.t, c="r", alpha=.4)

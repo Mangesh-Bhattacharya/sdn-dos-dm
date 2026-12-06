@@ -10,14 +10,15 @@
   <img alt="Ryu" src="https://img.shields.io/badge/Controller-Ryu%204.34-E95420?style=for-the-badge">
   <img alt="OpenFlow" src="https://img.shields.io/badge/OpenFlow-1.3-0A7BBB?style=for-the-badge">
   <img alt="Mininet" src="https://img.shields.io/badge/Emulation-Mininet%20%2B%20Open%20vSwitch-2E7D32?style=for-the-badge">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-22%20passing-3FB950?style=for-the-badge&logo=pytest&logoColor=white">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-27%20passing-3FB950?style=for-the-badge&logo=pytest&logoColor=white">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge"></a>
 </p>
 
 <p align="center">
   <img src="docs/img/dashboard.png" alt="Live dashboard: two attackers detected and blocked by the Ryu controller" width="900"><br>
-  <sub>Live dashboard (Ryu web GUI) during a two-attacker run: h3 and h2 flood the target h4, both are detected
-  and blocked by drop rules confirmed with an OpenFlow barrier, and h1 keeps normal service.</sub>
+  <sub>Live dashboard (Ryu web GUI) during a two-attacker run (<code>ATTACKERS=h3,h2 STAGGER_S=3</code>): h3 and h2 flood
+  the target h4, each is detected about 2.9 s after it starts and blocked by a drop rule confirmed with an OpenFlow
+  barrier, and h1 keeps normal service.</sub>
 </p>
 
 > **Ethics and safety.** Every flood in this repository runs inside an isolated virtual lab (Mininet in one
@@ -231,7 +232,7 @@ git clone https://github.com/Mangesh-Bhattacharya/sdn-dos-dm.git && cd sdn-dos-d
 sudo python3 scripts/setup_lab.py          # installs Ryu 4.34, Mininet, OVS, hping3, iperf, tcpdump; prints a version table
 sudo python3 scripts/setup_lab.py --check  # every row must say ok
 ryu-manager --version                      # ryu-manager 4.34
-python3 -m pytest -q tests                 # 22 passed
+python3 -m pytest -q tests                 # 27 passed (23 core + 4 dashboard)
 ```
 
 Step-by-step VM build (VMware, snapshots, troubleshooting): [`docs/SETUP_GUIDE.md`](docs/SETUP_GUIDE.md).
@@ -253,6 +254,7 @@ sudo ./scripts/run_demo.sh triple                   # three attackers, selects t
 sudo ATTACKERS=h3,h2 STAGGER_S=3 ./scripts/run_demo.sh custom   # any hosts, any order, staggered
 sudo ATTACKERS=random SEED=7 ./scripts/run_demo.sh dual         # attackers drawn at random
 sudo ATTACKERS=h3 ./scripts/run_demo.sh spoof       # spoofed random sources: port block
+sudo SPOOF=1 ./scripts/run_demo.sh single           # any scenario with spoofed sources (SPOOF=1)
 sudo GUI=1 ./scripts/run_demo.sh dual               # any scenario with the live dashboard
 ```
 
@@ -333,7 +335,7 @@ thresholds and drop rules live in the controller. Use `--wsapi-host 0.0.0.0` onl
 Verified on Ryu 4.34, Mininet 2.3.0, and Open vSwitch 3.7.1 (kernel datapath, 10 Mbit/s / 1 ms TCLinks, 30 s baseline)
 on the isolated Ubuntu 26.04.1 LTS VM (`sdn-lab`), completing all seven validation scenarios (baseline, single x2,
 dual simultaneous and staggered, Topology B triple, and randomized IP spoofing). For example, the December 5
-spoofing escalation run (`20261205_184652_A_single`) blocked 3,866 randomized-source SYN packets in **3.19 s**
+spoofing escalation run (`20261205_184652_A_single`, the `single` scenario with `SPOOF=1`) blocked 3,866 randomized-source SYN packets in **3.19 s**
 (70.6 ms barrier confirmation) with **0** spoofed packets post-block and **0.0%** legitimate client loss (4.769 ms avg RTT).
 
 | Run | Attackers (order) | Detection time | Barrier confirmation | False blocks | Other observations |
@@ -417,7 +419,7 @@ carried out by Mangesh Bhattacharya, across every role above. The commit history
 
 **Project status.** Complete: design document (Rev. 2), all five controller modules, dual-tier spoofed-source
 defence, Profile A/B topology loader, automated scenario runner, offline analysis pipeline, VM provisioning and
-setup guide, 22/22 passing unit tests, and full seven-scenario verification on the Ubuntu 26.04.1 LTS kernel-OVS
+setup guide, read-only live dashboard, 27/27 passing unit tests (23 core + 4 dashboard), and full seven-scenario verification on the Ubuntu 26.04.1 LTS kernel-OVS
 VM (Ryu 4.34, Section 11.3).
 
 ## 16. Academic Integrity and AI Usage

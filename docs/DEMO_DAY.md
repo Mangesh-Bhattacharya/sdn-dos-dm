@@ -72,7 +72,7 @@ Fill in names when the team confirms. Each person must be able to do sections 4,
   sudo python3 scripts/setup_lab.py --check  # every row must say ok
   ryu-manager --version                      # must print: ryu-manager 4.34
   ```
-- [ ] Run the unit tests: `python3 -m pytest -q tests` (22 passed).
+- [ ] Run the unit tests: `python3 -m pytest -q tests` (27 passed).
 - [ ] Run every scripted scenario once (section 7) and keep the `results/` folders as evidence.
 - [ ] Rehearsal 1: the full slot (section 0) with all four members and a timer: 5 min slides, 15 min demo, 10 min of questions where someone else picks what to change.
 - [ ] Rehearsal 2: the instructor's surprises. Someone else picks the attacker, the flood type and
@@ -376,9 +376,18 @@ cat config/dos_guard.yaml                     # every parameter
 
 ### 8.8 "Run your tests"
 ```bash
-python3 -m pytest -q tests                    # 22 passed
+python3 -m pytest -q tests                    # 27 passed
 python3 topology/build_topology.py --validate # checks the topology file against the design
 ```
+
+### 8.8a "Can we see it graphically?" (optional live dashboard, read only)
+```bash
+# Terminal 1, instead of the plain controller command (same detection, plus a web page):
+sudo ryu-manager --ofp-tcp-listen-port 6653 --wsapi-host 127.0.0.1 controller/dos_guard.py controller/dashboard.py
+# open http://127.0.0.1:8080/ in the VM's browser
+# scripted:  sudo GUI=1 ./scripts/run_demo.sh dual
+```
+The page only calls `DosGuard.snapshot()`; it sends nothing to the switch (`tests/test_dashboard.py`).
 
 ### 8.9 "Use a different traffic type / rate"
 ```text

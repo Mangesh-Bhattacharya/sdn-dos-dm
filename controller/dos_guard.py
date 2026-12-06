@@ -17,9 +17,11 @@ Run:  ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py
 Config: config/dos_guard.yaml (override path with DOS_GUARD_CONFIG).
 The os_ken import below is a development fallback only; the demo runs on Ryu 4.34.
 """
+import copy
 import csv
 import os
 import time
+from collections import deque
 
 import yaml
 
@@ -62,6 +64,8 @@ DEFAULT_CFG = {
 }
 
 METER_ID = 1
+VIEW_HISTORY = 180      # seconds of history kept for the read-only dashboard view
+VIEW_TOP_SOURCES = 16   # sources kept per tick in that history (a spoofed flood has thousands)
 
 
 def load_cfg():
@@ -86,6 +90,8 @@ class Logger:
         self.ew = csv.writer(self._e)
         self.sw.writerow(["t", "src", "packets", "pps", "threshold"])
         self.ew.writerow(["t", "event", "src", "detail"])
+        # in-memory copy of the event log (without the per-second port_stats rows) for snapshot()
+        self.recent = deque(maxlen=2000)
 
     def sample(self, t, src, pkts, pps, thr):
         self.sw.writerow([f"{t:.3f}", src, pkts, f"{pps:.1f}", "" if thr is None else f"{thr:.1f}"])
@@ -101,6 +107,7 @@ class Logger:
         self.ew.writerow([f"{t:.3f}", event, src, detail])
         self._e.flush()
         if event != "port_stats":
+            self.recent.append((round(t, 3), event, src, detail))
             c = self._COLOUR.get(event, "0")
             tty = sys.stdout.isatty()
             line = f"[dos_guard {t:7.2f}s] {event.upper():<20} {src:<12} {detail}"
@@ -134,6 +141,15 @@ class DosGuard(_Base):
         self._last_rates = {}
         self._prev_pkts = {}
         self.t0 = time.time()
+        # Read-only view for controller/dashboard.py, filled from statistics this app already
+        # collects. Nothing below is read by detection or mitigation.
+        self._view_rates = deque(maxlen=VIEW_HISTORY)      # (t, {src: pps}) per poll
+        self._view_pin = deque(maxlen=VIEW_HISTORY)        # (t, {"dpid:port": Packet-In pps})
+        self._view_ports = deque(maxlen=VIEW_HISTORY)      # (t, {"dpid:port": [rx_pps, tx_pps]})
+        self._view_src_port = {}                           # src -> "dpid:port" (forward rules)
+        self._view_drops = {}                              # dpid -> drop rules read back on the last poll
+        self._view_prev_port = {}                          # "dpid:port" -> (t, rx, tx)
+        self._view_prev_pin = (None, {})
         # Wall-clock anchor so analysis can line controller time up with attack_start.txt
         self.log.event(0.0, "controller_start", detail=f"epoch={self.t0:.3f}")
         self.monitor_thread = hub.spawn(self._monitor)
@@ -249,9 +265,18 @@ class DosGuard(_Base):
     def _flow_stats(self, ev):
         t = self.now()
         counters = {}
+        dpid = ev.msg.datapath.id
+        drops, src_port, tick = [], {}, {}
         for st in ev.msg.body:
+            if st.priority in (self.cfg["prio_drop"], self.cfg["prio_port_drop"]):
+                drops.append({"priority": st.priority,
+                              "match": {k: v for k, v in st.match.items()},
+                              "packets": st.packet_count, "duration_s": st.duration_sec,
+                              "hard_timeout_s": st.hard_timeout})
             if st.priority != self.cfg["prio_fwd"] or "ipv4_src" not in st.match:
                 continue
+            if "in_port" in st.match:
+                src_port[st.match["ipv4_src"]] = f"{dpid}:{st.match['in_port']}"
             src = st.match["ipv4_src"]
             counters[src] = counters.get(src, 0) + st.packet_count
         # cumulative counters vanish when a flow idles out; Detector ignores resets
@@ -265,6 +290,8 @@ class DosGuard(_Base):
                     pps = (pkts - prev[1]) / (t - prev[0])
             self._prev_pkts[src] = (t, pkts)
             self.log.sample(t - self.t0, src, pkts, pps, self.det.threshold)
+            tick[src] = pps
+        self._view_tick(t, dpid, drops, src_port, tick)
         learned = self.det.baseline_done
         flagged = self.det.update(t, counters)
         if self.det.baseline_done and not learned:
@@ -281,8 +308,94 @@ class DosGuard(_Base):
     @set_ev_cls(ofp_event.EventOFPPortStatsReply, MAIN_DISPATCHER)
     def _port_stats(self, ev):
         t = self.now() - self.t0
+        rates = {}
         for st in ev.msg.body:
             self.log.event(t, "port_stats", detail=f"port={st.port_no} rx={st.rx_packets} tx={st.tx_packets} rxdrop={st.rx_dropped}")
+            if st.port_no > 0xffffff00:
+                continue              # LOCAL and other reserved ports
+            key = f"{ev.msg.datapath.id}:{st.port_no}"
+            prev = self._view_prev_port.get(key)
+            if prev and t - prev[0] > 0.2 and st.rx_packets >= prev[1] and st.tx_packets >= prev[2]:
+                dt = t - prev[0]
+                rates[key] = [round((st.rx_packets - prev[1]) / dt, 1), round((st.tx_packets - prev[2]) / dt, 1)]
+            self._view_prev_port[key] = (t, st.rx_packets, st.tx_packets)
+        if rates:
+            self._view_ports.append((round(t, 2), rates))
+
+    # ---------------- Read-only view (dashboard) ----------------
+    def _view_tick(self, t, dpid, drops, src_port, tick):
+        """Record what this poll saw, for snapshot(). Called by the Statistics module only."""
+        top = sorted(tick.items(), key=lambda kv: -kv[1])[:VIEW_TOP_SOURCES]
+        rest = sum(tick.values()) - sum(v for _, v in top)
+        rates = {src: round(pps, 1) for src, pps in top}
+        if rest > 0:
+            rates["other"] = round(rest, 1)
+        self._view_rates.append((round(t - self.t0, 2), rates))
+        self._view_src_port = src_port
+        self._view_drops[dpid] = drops
+        prev_t, prev = self._view_prev_pin
+        pins = {k: v for k, v in self.pin_count.items() if k.startswith(f"{dpid}:")}
+        if prev_t is not None and t - prev_t > 0.2:
+            self._view_pin.append((round(t - self.t0, 2),
+                                   {k: round((v - prev.get(k, 0)) / (t - prev_t), 1) for k, v in pins.items()}))
+        self._view_prev_pin = (t, pins)
+
+    def snapshot(self):
+        """Complete controller state as plain JSON-ready data, for controller/dashboard.py.
+
+        Read only: it copies state and never changes it, and it sends nothing to a switch
+        (tests/test_dashboard.py checks both).
+        """
+        now = self.now() - self.t0
+        det, pdet, cfg = self.det, self.pdet, self.cfg
+
+        def det_state(d):
+            started = d.t0 is not None
+            return {"learned": d.baseline_done,
+                    "progress": 1.0 if d.baseline_done else (
+                        0.0 if not started else min(1.0, (self.now() - d.t0) / d.baseline_s)),
+                    "threshold": d.threshold,
+                    "mean": getattr(d, "baseline_mean", None),
+                    "sigma": getattr(d, "baseline_sigma", None),
+                    "baseline_samples": len(d._base),
+                    "streak": {k: v for k, v in d._streak.items() if v},
+                    "flagged": sorted(d.flagged)}
+
+        latest = self._view_rates[-1][1] if self._view_rates else {}
+        per_port = {}
+        for src, key in self._view_src_port.items():
+            per_port[key] = per_port.get(key, 0) + 1
+        # A port carrying many source addresses is a spoofed flood: list its port, not its addresses.
+        real = {s for s, key in self._view_src_port.items() if per_port[key] <= 2}
+        sources = sorted((real & set(latest)) | set(self.blocked)
+                         | {s for s, v in det._streak.items() if v})
+        hosts = []
+        for src in sources:
+            hosts.append({"src": src, "port": self._view_src_port.get(src),
+                          "pps": latest.get(src, 0.0), "streak": det._streak.get(src, 0),
+                          "flagged": src in det.flagged, "blocked": src in self.blocked,
+                          "protected": src in cfg["protected"]})
+        return copy.deepcopy({
+            "t": round(now, 2),
+            "epoch": self.t0,
+            "config": {k: cfg[k] for k in ("poll_interval_s", "baseline_s", "sigma_mult", "floor_pps", "k",
+                                           "drop_hard_timeout_s", "protected", "pin_floor_pps",
+                                           "pin_meter_pps", "log_dir") if k in cfg},
+            "switches": sorted(self.datapaths),
+            "detector": det_state(det),
+            "port_detector": det_state(pdet),
+            "hosts": hosts,
+            "src_port": {s: k for s, k in self._view_src_port.items() if s in real},
+            "sources_per_port": per_port,
+            "protected_ports": sorted(self.protected_ports),
+            "blocked": {k: round(v - self.t0, 2) for k, v in self.blocked.items()},
+            "blocked_ports": {k: round(v - self.t0, 2) for k, v in self.blocked_ports.items()},
+            "drop_rules": [r for rules in self._view_drops.values() for r in rules],
+            "rates": [{"t": t, "pps": r} for t, r in self._view_rates],
+            "packet_in": [{"t": t, "pps": r} for t, r in self._view_pin],
+            "ports": [{"t": t, "pps": r} for t, r in self._view_ports],
+            "events": [{"t": t, "event": e, "src": s, "detail": d} for t, e, s, d in self.log.recent],
+        })
 
     # ---------------- Detector + Mitigator ----------------
     def _detect(self, dp, src, pps, thr, t):

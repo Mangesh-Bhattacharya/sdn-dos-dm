@@ -9,21 +9,30 @@ them up, is your own work.
 """
 import json, math, os, statistics, sys
 import pandas as pd
+import yaml
 
 
 def threshold(d):
     sm = pd.read_csv(os.path.join(d, "samples.csv"))
-    ev = pd.read_csv(os.path.join(d, "events.csv"))
-    # baseline window: per-source PPS samples from the first 30 s after the first sample
-    # (all clients together, as the detector does)
+    # the run's own parameters (run_demo.sh writes run_config.yaml); design defaults otherwise
+    cfg = {"baseline_s": 30, "sigma_mult": 3.0, "floor_pps": 200}
+    p = os.path.join(d, "run_config.yaml")
+    if os.path.exists(p):
+        cfg.update({k: v for k, v in (yaml.safe_load(open(p)) or {}).items() if k in cfg})
+    base_s, mult, floor = cfg["baseline_s"], cfg["sigma_mult"], cfg["floor_pps"]
+    # baseline window: per-source PPS samples from the first baseline_s seconds after the
+    # first sample (all clients together, as the detector does). The first row of each
+    # source is its first counter reading, not a rate (logged as 0), so it is left out,
+    # as the detector leaves it out.
     t0 = sm.t.min()
-    base = sm[(sm.t - t0) <= 30].pps
-    n = len(base); mean = base.mean(); sigma = base.std(ddof=0)
-    print(f"samples in baseline window n = {n}")
+    rates = sm[sm.duplicated("src", keep="first")]
+    base = rates[(rates.t - t0) <= base_s].pps
+    n = len(base); mean = base.mean() if n else 0.0; sigma = base.std(ddof=0) if n else 0.0
+    print(f"baseline window {base_s} s, samples n = {n}")
     print(f"mean = sum(x)/n = {mean:.3f} pps")
     print(f"sigma = sqrt(sum((x-mean)^2)/n) = {sigma:.3f} pps")
-    print(f"mean + 3*sigma = {mean + 3 * sigma:.3f} pps")
-    print("T = max(mean + 3*sigma, floor 50) =", round(max(mean + 3 * sigma, 50.0), 3), "pps")
+    print(f"mean + {mult:g}*sigma = {mean + mult * sigma:.3f} pps")
+    print(f"T = max(mean + {mult:g}*sigma, floor {floor:g}) =", round(max(mean + mult * sigma, floor), 3), "pps")
     logged = sm.threshold.dropna()
     if len(logged):
         print("threshold logged by the controller:", logged.iloc[-1])

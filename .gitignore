@@ -4,3 +4,6 @@ __pycache__/
 .vagrant/
 *.pyc
 docs/INTERIM_REPORT_*.md
+*.pcap
+.pytest_cache/
+team7-sdn-dos-dm.zip

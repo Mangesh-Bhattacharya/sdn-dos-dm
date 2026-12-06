@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dos_guard live dashboard</title>
+<!-- Served by controller/dashboard.py. No external libraries, fonts or CDNs: works offline in the lab VM. -->
+<style>
+  :root {
+    --bg: #0f1419; --panel: #171e26; --line: #2a3441; --text: #d7dde4; --dim: #8593a3;
+    --ok: #3fb950; --warn: #d29922; --bad: #f85149; --info: #58a6ff; --violet: #bc8cff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 18px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .meta { color: var(--dim); }
+  #conn { margin-left: auto; font-weight: 600; }
+  main { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; padding: 12px 18px 24px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 0 0 8px; font-weight: 600; }
+  .span12 { grid-column: span 12; } .span7 { grid-column: span 7; } .span5 { grid-column: span 5; }
+  .span6 { grid-column: span 6; } .span4 { grid-column: span 4; } .span8 { grid-column: span 8; }
+  @media (max-width: 1100px) { main > section { grid-column: span 12; } }
+  .pipe { display: grid; grid-template-columns: 1fr 28px 1fr 28px 1fr; align-items: stretch; }
+  .stage { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-height: 120px; }
+  .stage h3 { margin: 0 0 6px; font-size: 13px; }
+  .arrow { display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 20px; }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 4px 0 6px; }
+  .bar > div { height: 100%; background: var(--info); }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px dashed #222c37; }
+  .row:last-child { border-bottom: 0; }
+  .dots span { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--line); margin-left: 3px; }
+  .dots span.on { background: var(--warn); }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; font-weight: 600; }
+  .t-ok { background: #1d3a26; color: var(--ok); } .t-bad { background: #46201f; color: var(--bad); }
+  .t-warn { background: #3d3012; color: var(--warn); } .t-dim { background: #222c37; color: var(--dim); }
+  .t-info { background: #172b45; color: var(--info); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #222c37; white-space: nowrap; }
+  th { color: var(--dim); font-weight: 600; font-size: 11px; }
+  td.num, th.num { text-align: right; }
+  .scroll { max-height: 230px; overflow: auto; }
+  canvas { width: 100%; display: block; }
+  svg text { fill: var(--text); font-size: 12px; }
+  .muted { color: var(--dim); }
+  .ev-detected, .ev-port_detected { color: var(--warn); }
+  .ev-drop_sent, .ev-port_drop_sent, .ev-drop_confirmed, .ev-port_drop_confirmed { color: var(--bad); }
+  .ev-drop_expired, .ev-port_drop_expired { color: var(--ok); }
+  .ev-baseline_learned { color: var(--info); }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; color: var(--dim); font-size: 11px; }
+  .legend i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>dos_guard: SDN DoS detection and mitigation</h1>
+  <span class="meta" id="meta">connecting...</span>
+  <span id="conn" class="tag t-dim">waiting</span>
+</header>
+<main>
+  <section class="span12" id="p-pipeline">
+    <h2>Pipeline</h2>
+    <div class="pipe">
+      <div class="stage"><h3>Attack</h3><div id="attack"></div></div>
+      <div class="arrow">&rarr;</div>
+      <div class="stage"><h3>Detection</h3><div id="detection"></div></div>
+      <div class="arrow">&rarr;</div>
+      <div class="stage"><h3>Mitigation</h3><div id="mitigation"></div></div>
+    </div>
+  </section>
+
+  <section class="span5" id="p-topology">
+    <h2>Topology</h2>
+    <svg id="topo" viewBox="0 0 540 280" width="100%"></svg>
+  </section>
+
+  <section class="span7" id="p-rates">
+    <h2>Rates: forwarded packets/s per source against T</h2>
+    <canvas id="rates" height="250"></canvas>
+    <div class="legend" id="rates-legend"></div>
+  </section>
+
+  <section class="span6" id="p-effect">
+    <h2>Effect on the target</h2>
+    <canvas id="effect" height="170"></canvas>
+    <div class="legend" id="effect-legend"></div>
+    <canvas id="pin" height="120" style="margin-top:8px"></canvas>
+    <div class="legend" id="pin-legend"></div>
+  </section>
+
+  <section class="span6" id="p-truth">
+    <h2>Ground truth (scripted runs: attackers.json)</h2>
+    <div id="truth"></div>
+  </section>
+
+  <section class="span12" id="p-tables">
+    <h2>Tables</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div><div class="muted">Detector state per host</div><div class="scroll"><table id="t-det"></table></div></div>
+      <div><div class="muted">Drop rules read back from the switch</div><div class="scroll"><table id="t-drops"></table></div></div>
+    </div>
+    <div class="muted" style="margin-top:10px">Controller event log</div>
+    <div class="scroll"><table id="t-events"></table></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const COLORS = ["#58a6ff", "#f0883e", "#3fb950", "#bc8cff", "#ff7b72", "#d29922", "#39c5cf", "#e3b341"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmt = (v, d = 0) => v == null || isNaN(v) ? "-" : Number(v).toLocaleString(undefined, {maximumFractionDigits: d, minimumFractionDigits: d});
+const kfmt = v => v >= 1000 ? (v / 1000).toFixed(1) + "k" : fmt(v);
+const portName = k => k ? "s" + k.split(":")[0] + "-eth" + k.split(":")[1] : "-";
+const colorOf = {};
+function color(src) {
+  if (!(src in colorOf)) colorOf[src] = src === "other" ? "#6e7681" : COLORS[Object.keys(colorOf).length % COLORS.length];
+  return colorOf[src];
+}
+
+// --- what happened to each blocked source or port, from the event log ---
+function blocks(S) {
+  const out = {};
+  for (const e of S.events) {
+    const port = e.event.startsWith("port_");
+    const kind = e.event.replace(/^port_/, "");
+    if (!["detected", "drop_sent", "drop_confirmed", "drop_expired"].includes(kind)) continue;
+    if (kind === "detected") out[e.src] = {key: e.src, port, cycles: (out[e.src] || {}).cycles || 0};
+    const b = out[e.src] || (out[e.src] = {key: e.src, port, cycles: 0});
+    const num = (re) => { const m = re.exec(e.detail || ""); return m ? parseFloat(m[1]) : null; };
+    if (kind === "detected") { b.detected_t = e.t; b.detect_pps = num(/pps=([0-9.]+)/); }
+    if (kind === "drop_sent") b.sent_t = e.t;
+    if (kind === "drop_confirmed") b.barrier_ms = num(/barrier_ms=([0-9.]+)/);
+    if (kind === "drop_expired") { b.expired_t = e.t; b.dropped = num(/dropped_pkts=([0-9]+)/); b.cycles++; }
+  }
+  return out;
+}
+function ruleFor(S, b) {
+  return S.drop_rules.find(r => b.port ? ("in_port" in r.match && S.switches.length && portKey(S, r.match.in_port) === b.key)
+                                       : r.match.ipv4_src === b.key);
+}
+const portKey = (S, p) => (S.switches[0] || 1) + ":" + p;
+function attackT(S) { return S.ground_truth && S.ground_truth.attack_t != null ? S.ground_truth.attack_t : null; }
+
+// --- Pipeline ---
+function renderPipeline(S, B) {
+  const D = S.detector, T = D.threshold;
+  const last = S.rates.length ? S.rates[S.rates.length - 1].pps : {};
+  const hot = Object.entries(last).filter(([s, v]) => T ? v > T : v > S.config.floor_pps).sort((a, b) => b[1] - a[1]);
+  const pinLast = S.packet_in.length ? S.packet_in[S.packet_in.length - 1].pps : {};
+  const pinHot = Object.entries(pinLast).filter(([k, v]) => v > (S.port_detector.threshold || S.config.pin_floor_pps));
+  let a = "";
+  if (!hot.length && !pinHot.length) a += '<div class="muted">No source above T on the last poll.</div>';
+  for (const [s, v] of hot) a += `<div class="row"><span>${esc(s === "other" ? "other sources" : s)}</span><span class="tag t-warn">${fmt(v)} pps</span></div>`;
+  for (const [k, v] of pinHot) a += `<div class="row"><span>${esc(portName(k))} (Packet-Ins)</span><span class="tag t-warn">${fmt(v)} /s</span></div>`;
+  const blockedNow = Object.keys(S.blocked).length + Object.keys(S.blocked_ports).length;
+  a += `<div class="row muted"><span>blocked now</span><span>${blockedNow}</span></div>`;
+  $("attack").innerHTML = a;
+
+  let d = "";
+  if (!D.learned) {
+    d += `<div>Learning baseline (${S.config.baseline_s} s)</div><div class="bar"><div style="width:${(D.progress * 100).toFixed(0)}%"></div></div>`;
+    d += `<div class="muted">${D.baseline_samples} samples so far; detection starts after this window.</div>`;
+  } else {
+    d += `<div class="row"><span>T = max(mean + ${S.config.sigma_mult}&sigma;, ${S.config.floor_pps})</span><b>${fmt(T)} pps</b></div>`;
+    d += `<div class="row muted"><span>baseline mean / &sigma;</span><span>${fmt(D.mean, 1)} / ${fmt(D.sigma, 1)}</span></div>`;
+  }
+  const at = attackT(S);
+  const streaks = Object.entries(D.streak).concat(Object.entries(S.port_detector.streak).map(([k, v]) => [portName(k), v]));
+  for (const [s, v] of streaks) {
+    let dots = ""; for (let i = 0; i < S.config.k; i++) dots += `<span class="${i < v ? "on" : ""}"></span>`;
+    d += `<div class="row"><span>${esc(s)} above T</span><span class="dots">${v}/${S.config.k}${dots}</span></div>`;
+  }
+  for (const b of Object.values(B)) {
+    const dt = at != null && b.detected_t != null ? ` (${fmt(b.detected_t - at, 2)} s after attack start)` : "";
+    const prot = !b.port && S.config.protected.includes(b.key);
+    d += `<div class="row"><span>${esc(b.port ? portName(b.key) : b.key)} ${prot ? "above T (protected target: its replies, not blocked)" : "detected"}</span>` +
+         `<span>${prot ? "" : "t=" + fmt(b.detected_t, 1) + " s" + dt}</span></div>`;
+  }
+  $("detection").innerHTML = d;
+
+  let m = "";
+  const list = Object.values(B).filter(b => b.sent_t != null);
+  if (!list.length) m = '<div class="muted">No drop rules installed.</div>';
+  for (const b of list) {
+    const r = ruleFor(S, b);
+    const active = b.port ? b.key in S.blocked_ports : b.key in S.blocked;
+    const state = active ? `<span class="tag t-bad">DROP prio ${b.port ? 110 : 100}</span>` : `<span class="tag t-ok">expired, released</span>`;
+    m += `<div class="row"><span>${esc(b.port ? portName(b.key) + " (port)" : b.key)}</span>${state}</div>`;
+    m += `<div class="row muted"><span>barrier ${b.barrier_ms != null ? fmt(b.barrier_ms, 1) + " ms" : "pending"}</span>` +
+         `<span>${r ? fmt(r.packets) + " pkts dropped, expires in " + Math.max(0, r.hard_timeout_s - r.duration_s) + " s"
+                    : (b.dropped != null ? fmt(b.dropped) + " pkts dropped" : "")}</span></div>`;
+  }
+  $("mitigation").innerHTML = m;
+}
+
+// --- Topology (SVG) ---
+function renderTopology(S, B) {
+  const ports = new Set();
+  for (const p of S.ports) for (const k of Object.keys(p.pps)) ports.add(k);
+  for (const k of Object.values(S.src_port)) ports.add(k);
+  const keys = [...ports].sort((a, b) => parseInt(a.split(":")[1]) - parseInt(b.split(":")[1]));
+  const ipsOn = {};
+  for (const [ip, k] of Object.entries(S.src_port)) (ipsOn[k] = ipsOn[k] || []).push(ip);
+  const lastRate = S.rates.length ? S.rates[S.rates.length - 1].pps : {};
+  const lastPort = S.ports.length ? S.ports[S.ports.length - 1].pps : {};
+  const W = 540, sx = W / 2, sy = 120;
+  let g = `<rect x="${sx - 70}" y="8" width="140" height="34" rx="6" fill="#172b45" stroke="#58a6ff"/>` +
+          `<text x="${sx}" y="30" text-anchor="middle">Ryu: dos_guard</text>` +
+          `<line x1="${sx}" y1="42" x2="${sx}" y2="${sy - 18}" stroke="#58a6ff" stroke-dasharray="4 3"/>` +
+          `<text x="${sx + 6}" y="${(42 + sy - 18) / 2 + 4}" class="muted" style="fill:#8593a3;font-size:11px">OpenFlow 1.3</text>`;
+  const n = Math.max(keys.length, 1);
+  keys.forEach((k, i) => {
+    const x = 62 + (W - 124) * (n === 1 ? 0.5 : i / (n - 1)), y = 230;
+    const ips = ipsOn[k] || [];
+    const many = (S.sources_per_port[k] || 0) > 2;
+    const label = many ? "spoofed sources" : (ips.join(", ") || "host");
+    const isTarget = ips.some(ip => S.config.protected.includes(ip));
+    const blocked = k in S.blocked_ports || ips.some(ip => ip in S.blocked);
+    const rx = lastPort[k] ? lastPort[k][0] : 0;
+    const stroke = blocked ? "#f85149" : (isTarget ? "#3fb950" : "#3a4655");
+    g += `<line x1="${sx}" y1="${sy + 18}" x2="${x}" y2="${y - 16}" stroke="${stroke}" stroke-width="${blocked ? 3 : 1.5}"${blocked ? ' stroke-dasharray="6 4"' : ""}/>`;
+    if (blocked) g += `<text x="${(sx + x) / 2}" y="${(sy + 18 + y - 16) / 2}" text-anchor="middle" style="fill:#f85149;font-weight:700">&#x2715;</text>`;
+    g += `<rect x="${x - 58}" y="${y - 16}" width="116" height="40" rx="6" fill="${isTarget ? "#1d3a26" : "#1c2530"}" stroke="${stroke}"/>`;
+    g += `<text x="${x}" y="${y}" text-anchor="middle" style="font-size:11px">${esc(label)}${isTarget ? " (target)" : ""}</text>`;
+    g += `<text x="${x}" y="${y + 16}" text-anchor="middle" style="fill:#8593a3;font-size:11px">${portName(k)}: ${kfmt(rx)} pps</text>`;
+  });
+  g += `<rect x="${sx - 40}" y="${sy - 18}" width="80" height="36" rx="6" fill="#1c2530" stroke="#8593a3"/>` +
+       `<text x="${sx}" y="${sy + 5}" text-anchor="middle">${S.switches.length ? "s" + S.switches[0] : "switch"}</text>`;
+  if (!keys.length) g += `<text x="${sx}" y="230" text-anchor="middle" style="fill:#8593a3">waiting for the first port statistics</text>`;
+  $("topo").innerHTML = g;
+}
+
+// --- tiny chart helper: log-scale lines over time ---
+function chart(canvas, series, opts) {
+  if (canvas._h == null) canvas._h = canvas.height;     // CSS height, from the height attribute
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, H = canvas._h;
+  canvas.style.height = H + "px"; canvas.width = w * dpr; canvas.height = H * dpr;
+  const c = canvas.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, H);
+  const L = 52, R = 10, Tp = 8, Bt = 20, pw = w - L - R, ph = H - Tp - Bt;
+  const t0 = Math.max(0, opts.now - opts.window), t1 = Math.max(opts.now, t0 + 60);
+  let ymax = opts.ymin || 10;
+  for (const s of series) for (const [t, v] of s.pts) if (t >= t0 && v > ymax) ymax = v;
+  for (const hl of opts.hlines || []) if (hl.v > ymax) ymax = hl.v;
+  const lg = v => Math.log10(1 + Math.max(0, v)), Y = v => Tp + ph - ph * lg(v) / lg(ymax * 1.3), X = t => L + pw * (t - t0) / (t1 - t0);
+  c.strokeStyle = "#2a3441"; c.fillStyle = "#8593a3"; c.font = "11px system-ui"; c.lineWidth = 1;
+  for (const v of [0, 10, 100, 1000, 10000, 100000]) {
+    if (v > ymax * 1.3) break;
+    const y = Y(v); c.beginPath(); c.moveTo(L, y); c.lineTo(L + pw, y); c.stroke();
+    c.fillText(v >= 1000 ? v / 1000 + "k" : String(v), 6, y + 4);
+  }
+  for (let t = Math.ceil(t0 / 30) * 30; t <= t1; t += 30) { c.fillText(t + " s", X(t) - 10, H - 5); }
+  for (const vl of opts.vlines || []) {
+    if (vl.t < t0) continue;
+    c.strokeStyle = vl.color; c.setLineDash(vl.dash || []); c.beginPath(); c.moveTo(X(vl.t), Tp); c.lineTo(X(vl.t), Tp + ph); c.stroke();
+  }
+  c.setLineDash([]);
+  for (const hl of opts.hlines || []) {
+    c.strokeStyle = hl.color; c.setLineDash([6, 4]); c.beginPath(); c.moveTo(L, Y(hl.v)); c.lineTo(L + pw, Y(hl.v)); c.stroke();
+    c.fillStyle = hl.color; c.fillText(hl.label, L + 4, Y(hl.v) - 4);
+  }
+  c.setLineDash([]); c.lineWidth = 1.8;
+  for (const s of series) {
+    c.strokeStyle = s.color; c.beginPath(); let first = true;
+    for (const [t, v] of s.pts) { if (t < t0) continue; const x = X(t), y = Y(v); first ? c.moveTo(x, y) : c.lineTo(x, y); first = false; }
+    c.stroke();
+  }
+}
+const legend = (el, items) => $(el).innerHTML = items.map(i => `<span><i style="background:${i.color}"></i>${esc(i.label)}</span>`).join("");
+
+function renderRates(S, B) {
+  const names = new Set(); for (const r of S.rates) for (const s of Object.keys(r.pps)) names.add(s);
+  const peak = {}; for (const r of S.rates) for (const [s, v] of Object.entries(r.pps)) peak[s] = Math.max(peak[s] || 0, v);
+  const top = [...names].sort((a, b) => peak[b] - peak[a]).slice(0, 7);
+  const series = top.map(s => ({label: s === "other" ? "other sources (sum)" : s, color: color(s), pts: S.rates.map(r => [r.t, r.pps[s] || 0])}));
+  const vlines = [];
+  for (const b of Object.values(B)) {
+    if (b.sent_t != null) vlines.push({t: b.sent_t, color: "#f85149"});
+    if (b.expired_t != null) vlines.push({t: b.expired_t, color: "#3fb950", dash: [3, 3]});
+  }
+  const at = attackT(S); if (at != null) vlines.push({t: at, color: "#d29922", dash: [2, 4]});
+  const T = S.detector.threshold;
+  chart($("rates"), series, {now: S.t, window: 150, vlines, hlines: T ? [{v: T, color: "#d7dde4", label: "T = " + fmt(T) + " pps"}] : []});
+  legend("rates-legend", series.concat([{label: "drop rule (red), released (green dashed), attack start (amber)", color: "transparent"}]));
+}
+
+function renderEffect(S) {
+  const tgtIp = S.config.protected[0];
+  const tgtPort = S.src_port[tgtIp];
+  const arrive = S.ports.map(p => [p.t, Object.entries(p.pps).filter(([k]) => k !== tgtPort).reduce((a, [, v]) => a + v[0], 0)]);
+  const deliver = S.ports.map(p => [p.t, tgtPort && p.pps[tgtPort] ? p.pps[tgtPort][1] : 0]);
+  const series = [{label: "arriving at the switch from other hosts (pps)", color: "#f0883e", pts: arrive},
+                  {label: "delivered to the target " + (tgtIp || "") + " (pps)", color: "#3fb950", pts: deliver}];
+  chart($("effect"), series, {now: S.t, window: 150});
+  legend("effect-legend", series);
+  const keys = new Set(); for (const p of S.packet_in) for (const k of Object.keys(p.pps)) keys.add(k);
+  const pins = [...keys].map(k => ({label: "Packet-In/s " + portName(k), color: color("pin" + k), pts: S.packet_in.map(p => [p.t, p.pps[k] || 0])}));
+  const hl = [{v: S.config.pin_meter_pps, color: "#bc8cff", label: "meter cap " + S.config.pin_meter_pps + "/s"}];
+  if (S.port_detector.threshold) hl.push({v: S.port_detector.threshold, color: "#d7dde4", label: "port T " + fmt(S.port_detector.threshold)});
+  chart($("pin"), pins, {now: S.t, window: 150, hlines: hl});
+  legend("pin-legend", pins);
+}
+
+function renderTruth(S, B) {
+  const G = S.ground_truth;
+  if (!G || !G.available) {
+    $("truth").innerHTML = '<div class="muted">No attackers.json in the run directory (' + esc(S.config.log_dir) +
+      '). Scripted runs (run_demo.sh) write it at attack start; in an interactive demo this panel stays empty.</div>';
+    return;
+  }
+  const at = G.attack_t;
+  let h = `<div class="row"><span>scenario <b>${esc(G.scenario)}</b>, target ${esc(G.target)}</span>` +
+          `<span class="muted">seed ${G.seed == null ? "-" : G.seed}, stagger ${G.stagger_s} s${G.spoofed_sources ? ", spoofed sources" : ""}</span></div>`;
+  h += `<table><tr><th>Planned attacker</th><th>IP</th><th>Port</th><th class="num">Starts</th><th>Detected as</th><th class="num">Detection time</th><th class="num">Barrier</th></tr>`;
+  const matched = new Set();
+  for (const a of G.attackers || []) {
+    const pk = portKey(S, a.switch_port);
+    const b = B[a.ip] || B[pk];
+    if (b) matched.add(b.key);
+    const onset = at != null ? at + (a.start_offset_s || 0) : null;
+    h += `<tr><td>${esc(a.name)}</td><td>${esc(a.ip)}</td><td>${portName(pk)}</td><td class="num">${at != null ? "t=" + fmt(onset, 1) + " s" : "-"}</td>` +
+         `<td>${b ? `<span class="tag t-ok">${b.port ? "port block" : "source block"}</span>` : (at != null && S.t > at ? '<span class="tag t-warn">not yet</span>' : '<span class="tag t-dim">waiting</span>')}</td>` +
+         `<td class="num">${b && b.sent_t != null && onset != null ? fmt(b.sent_t - onset, 2) + " s" : "-"}</td>` +
+         `<td class="num">${b && b.barrier_ms != null ? fmt(b.barrier_ms, 1) + " ms" : "-"}</td></tr>`;
+  }
+  if (!(G.attackers || []).length) h += `<tr><td colspan="7" class="muted">No attackers in this scenario (false-positive check).</td></tr>`;
+  h += "</table>";
+  const fp = Object.values(B).filter(b => b.sent_t != null && !matched.has(b.key));
+  h += `<div class="row" style="margin-top:6px"><span>blocks on hosts that were not attacking</span>` +
+       `<span class="tag ${fp.length ? "t-bad" : "t-ok"}">${fp.length ? fp.map(b => esc(b.key)).join(", ") : "none"}</span></div>`;
+  $("truth").innerHTML = h;
+}
+
+function renderTables(S, B) {
+  const T = S.detector.threshold;
+  let h = `<tr><th>Source</th><th>Port</th><th class="num">pps</th><th class="num">above T</th><th>State</th></tr>`;
+  for (const x of S.hosts) {
+    let st = !S.detector.learned ? '<span class="tag t-info">learning</span>' : '<span class="tag t-ok">normal</span>';
+    if (x.protected) st = '<span class="tag t-dim">protected</span>';
+    if (x.streak) st = '<span class="tag t-warn">suspect</span>';
+    if (x.blocked) st = '<span class="tag t-bad">blocked</span>';
+    h += `<tr><td>${esc(x.src)}</td><td>${portName(x.port)}</td><td class="num">${fmt(x.pps)}</td><td class="num">${x.streak}/${S.config.k}</td><td>${st}</td></tr>`;
+  }
+  for (const [k, n] of Object.entries(S.sources_per_port)) if (n > 2)
+    h += `<tr><td>${fmt(n)} spoofed sources</td><td>${portName(k)}</td><td class="num">-</td><td class="num">${(S.port_detector.streak[k] || 0)}/${S.config.k}</td>` +
+         `<td>${k in S.blocked_ports ? '<span class="tag t-bad">port blocked</span>' : '<span class="tag t-warn">watched</span>'}</td></tr>`;
+  $("t-det").innerHTML = h;
+
+  let d = `<tr><th class="num">Prio</th><th>Match</th><th class="num">Packets dropped</th><th class="num">Age</th><th class="num">Expires in</th></tr>`;
+  if (!S.drop_rules.length) d += `<tr><td colspan="5" class="muted">none on the switch (last poll)</td></tr>`;
+  for (const r of S.drop_rules) {
+    const m = Object.entries(r.match).map(([k, v]) => k + "=" + v).join(", ");
+    d += `<tr><td class="num">${r.priority}</td><td>${esc(m)}</td><td class="num">${fmt(r.packets)}</td><td class="num">${r.duration_s} s</td><td class="num">${Math.max(0, r.hard_timeout_s - r.duration_s)} s</td></tr>`;
+  }
+  $("t-drops").innerHTML = d;
+
+  let e = `<tr><th class="num">t (s)</th><th>Event</th><th>Source</th><th>Detail</th></tr>`;
+  for (const x of S.events.slice(-60).reverse())
+    e += `<tr><td class="num">${fmt(x.t, 2)}</td><td class="ev-${esc(x.event)}">${esc(x.event.toUpperCase())}</td><td>${esc(x.src)}</td><td>${esc(x.detail)}</td></tr>`;
+  $("t-events").innerHTML = e;
+}
+
+let fails = 0;
+async function tick() {
+  try {
+    const r = await fetch("api/state", {cache: "no-store"});
+    if (!r.ok) throw new Error((await r.json()).error || r.status);
+    const S = await r.json();
+    const B = blocks(S);
+    fails = 0;
+    $("conn").className = "tag t-ok"; $("conn").textContent = "live";
+    $("meta").textContent = `controller t = ${fmt(S.t, 1)} s | switches ${S.switches.map(s => "s" + s).join(", ") || "none"} | ` +
+      `poll ${S.config.poll_interval_s} s, k = ${S.config.k}, floor ${S.config.floor_pps} pps | run dir ${S.config.log_dir}`;
+    renderPipeline(S, B); renderTopology(S, B); renderRates(S, B); renderEffect(S); renderTruth(S, B); renderTables(S, B);
+  } catch (err) {
+    fails++;
+    $("conn").className = "tag t-bad"; $("conn").textContent = "no data: " + err.message;
+  }
+}
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

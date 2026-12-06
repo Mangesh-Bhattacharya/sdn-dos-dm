@@ -45,3 +45,15 @@ def test_attackers_json_sets_onset_per_source_and_false_blocks():
         s = json.load(open(os.path.join(d, "summary.json")))
         assert s["false_blocks"] == 1                      # only 10.0.0.6
         assert s["blocked"]["10.0.0.1"]["detection_time_s"] == 4.0
+
+
+def test_baseline_run_counts_any_block_as_false():
+    # a baseline run writes attackers.json with no attackers: every drop rule is a false block
+    with tempfile.TemporaryDirectory() as d:
+        make_run(d)
+        json.dump({"scenario": "baseline", "target": "10.0.0.4", "seed": None, "stagger_s": 0,
+                   "attackers": []}, open(os.path.join(d, "attackers.json"), "w"))
+        subprocess.run([sys.executable, os.path.join(ROOT, "analysis", "analyze.py"), d],
+                       check=True, capture_output=True)
+        s = json.load(open(os.path.join(d, "summary.json")))
+        assert s["false_blocks"] == 1
