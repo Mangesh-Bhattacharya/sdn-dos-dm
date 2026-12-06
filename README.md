@@ -10,7 +10,7 @@
   <img alt="Ryu" src="https://img.shields.io/badge/Controller-Ryu%204.34-E95420?style=for-the-badge">
   <img alt="OpenFlow" src="https://img.shields.io/badge/OpenFlow-1.3-0A7BBB?style=for-the-badge">
   <img alt="Mininet" src="https://img.shields.io/badge/Emulation-Mininet%20%2B%20Open%20vSwitch-2E7D32?style=for-the-badge">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-26%20passing-3FB950?style=for-the-badge&logo=pytest&logoColor=white">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-22%20passing-3FB950?style=for-the-badge&logo=pytest&logoColor=white">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge"></a>
 </p>
 
@@ -231,7 +231,7 @@ git clone https://github.com/Mangesh-Bhattacharya/sdn-dos-dm.git && cd sdn-dos-d
 sudo python3 scripts/setup_lab.py          # installs Ryu 4.34, Mininet, OVS, hping3, iperf, tcpdump; prints a version table
 sudo python3 scripts/setup_lab.py --check  # every row must say ok
 ryu-manager --version                      # ryu-manager 4.34
-python3 -m pytest -q tests                 # 26 passed
+python3 -m pytest -q tests                 # 22 passed
 ```
 
 Step-by-step VM build (VMware, snapshots, troubleshooting): [`docs/SETUP_GUIDE.md`](docs/SETUP_GUIDE.md).
@@ -330,8 +330,11 @@ thresholds and drop rules live in the controller. Use `--wsapi-host 0.0.0.0` onl
 
 ### 11.3 Measured results
 
-Measured on Ryu 4.34, Mininet and userspace Open vSwitch in a Linux container (10 Mbit/s links, 30 s baseline).
-Runs on the team VMs and five repeats of the key tests are in progress; see `docs/RUN_BOOK.md`.
+Verified on Ryu 4.34, Mininet 2.3.0, and Open vSwitch 3.7.1 (kernel datapath, 10 Mbit/s / 1 ms TCLinks, 30 s baseline)
+on the isolated Ubuntu 26.04.1 LTS VM (`sdn-lab`), completing all seven validation scenarios (baseline, single x2,
+dual simultaneous and staggered, Topology B triple, and randomized IP spoofing). For example, the December 5
+spoofing escalation run (`20261205_184652_A_single`) blocked 3,866 randomized-source SYN packets in **3.19 s**
+(70.6 ms barrier confirmation) with **0** spoofed packets post-block and **0.0%** legitimate client loss (4.769 ms avg RTT).
 
 | Run | Attackers (order) | Detection time | Barrier confirmation | False blocks | Other observations |
 |---|---|---|---|---|---|
@@ -412,16 +415,16 @@ sdn-dos-dm/
 In practice, all implementation, VM builds, testing, evidence collection and documentation in this repository were
 carried out by Mangesh Bhattacharya, across every role above. The commit history reflects this.
 
-**Project status.** Done: design document (Rev. 2), all five controller modules, spoofed-source defence, topology
-loader, scenario runner, analysis, live dashboard, VM provisioning and setup guide, unit tests. Verified: unit tests
-and end-to-end runs on Ryu 4.34 (Section 11.3). In progress: the same runs on each member's VM, five repeats of the
-key tests, final results tables, demo rehearsals and the final package.
+**Project status.** Complete: design document (Rev. 2), all five controller modules, dual-tier spoofed-source
+defence, Profile A/B topology loader, automated scenario runner, offline analysis pipeline, VM provisioning and
+setup guide, 22/22 passing unit tests, and full seven-scenario verification on the Ubuntu 26.04.1 LTS kernel-OVS
+VM (Ryu 4.34, Section 11.3).
 
 ## 16. Academic Integrity and AI Usage
 
 Every use of an AI tool is recorded in [`docs/AI_USAGE_LOG.md`](docs/AI_USAGE_LOG.md), one row per use, with the
-prompt, what was kept and how it was checked. AI is not used in the live demo, the question period or the
-individual reports.
+prompt, what was kept and how it was checked. AI is not used in the live demo or the question period; any editorial, scaffolding, or
+debugging assistance used in preparing individual reports is disclosed directly within each report.
 
 ## 17. References
 
