@@ -1,9 +1,3 @@
-"""Per-source packet-rate detector (pure Python, no controller dependency).
-
-Design reference: Topic 7 high-level design, Detector module.
-Threshold T = max(mean + 3*sigma, floor) learned over a baseline window.
-A source is flagged after k consecutive samples above T.
-"""
 from collections import defaultdict, deque
 import math
 
@@ -49,10 +43,6 @@ class Detector:
                 self._last[src] = (now, pkts)
                 continue
             dt = now - prev[0]
-            # A starved controller processes queued stats replies back to back.
-            # Dividing a multi-second packet delta by a millisecond gap gives an
-            # absurd rate and a false block, so too-close samples are skipped and
-            # the earlier timestamp is kept (the next sample averages over the gap).
             if dt < self.min_dt:
                 continue
             self._last[src] = (now, pkts)
