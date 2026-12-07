@@ -1,9 +1,3 @@
-"""Fails if a topology file drifts from the profile it declares.
-
-Profile A is the design figure (h1..h4 = 10.0.0.1..4 /24). Profile B is the
-three-attacker scale-out topology, which must keep h1..h4 identical to A so the
-two sets of results stay comparable.
-"""
 import os, re, sys, pytest, yaml
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.join(ROOT, "topology"))
