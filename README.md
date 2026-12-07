@@ -406,8 +406,8 @@ sdn-dos-dm/
 
 | Member | GitHub | Email | Role |
 |---|---|---|---|
-| Majak Aguer | `majakmayolyuotaguer-ui` | [majakmayolyuot.aguer@ontariotechu.net] | Topology and Environment Lead: Mininet topology, VM build, Open vSwitch configuration, repository setup |
-| Vignesh Ganesan | `Jeeva-22` | [vignesh.ganesan@ontariotechu.net] | Monitoring and Baseline Lead: forwarding module, flow-statistics collector, baseline, CSV logger |
+| Majak Aguer | `majakmayolyuotaguer-ui` | majakmayolyuot.aguer@ontariotechu.net | Topology and Environment Lead: Mininet topology, VM build, Open vSwitch configuration, repository setup |
+| Vignesh Ganesan | `Jeeva-22` | vignesh.ganesan@ontariotechu.net | Monitoring and Baseline Lead: forwarding module, flow-statistics collector, baseline, CSV logger |
 | Mangesh Bhattacharya | `Mangesh-Bhattacharya` | mangesh.bhattacharya@ontariotechu.net | Detection and Mitigation Lead: detector, drop-rule installer, barrier, unblock logic |
 | Ali Aldhalimi | `Fristali` | ali.aldhalimi@ontariotechu.net| Testing, Measurement and Integration Lead: traffic and flood scripts, test matrix, analysis, demo script |
 
