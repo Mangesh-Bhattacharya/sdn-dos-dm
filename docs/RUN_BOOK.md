@@ -296,20 +296,3 @@ rejected. Beyond that, expect these, which come straight from the known divergen
 
 Rehearse the answers out loud. Reading them is obvious from the front of a room, and AI is not
 permitted in the Q and A.
-
----
-
-## Part 6. Before you submit
-
-- [ ] `setup_lab.py --check` ends with `Lab ready.` on every member's VM
-- [ ] `python3 -m pytest -q tests` passes
-- [ ] All six scenarios run end to end, including one instructor-chosen source
-- [ ] Key runs repeated five times, with mean and confidence interval
-- [ ] Every screenshot in Part 3 captured and legible
-- [ ] Tracker updated: Tests, Measurements and Software sheets
-- [ ] Every member's AI Usage Log rows written, with verbatim prompts
-- [ ] Slides built and assigned
-- [ ] Individual reports written by each member, in their own words, no AI
-- [ ] Code frozen and tagged `v1.0-demo`
-- [ ] `scripts/package.sh` run: topology files and code, no VM image
-- [ ] `demo-ready` snapshot taken and the full demo rehearsed from it
