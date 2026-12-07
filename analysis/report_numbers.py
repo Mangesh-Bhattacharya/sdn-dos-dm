@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Calculations for the report: threshold derivation and repeat-run statistics.
 
-  python3 analysis/report_numbers.py threshold results/<baseline run>
-  python3 analysis/report_numbers.py repeats results/*_A_single      (5 runs of one scenario)
-
-These print the numbers and the formulas behind them. Interpreting them, and writing
-them up, is your own work.
-"""
 import json, math, os, statistics, sys
 import pandas as pd
 import yaml
@@ -19,11 +12,7 @@ def threshold(d):
     p = os.path.join(d, "run_config.yaml")
     if os.path.exists(p):
         cfg.update({k: v for k, v in (yaml.safe_load(open(p)) or {}).items() if k in cfg})
-    base_s, mult, floor = cfg["baseline_s"], cfg["sigma_mult"], cfg["floor_pps"]
-    # baseline window: per-source PPS samples from the first baseline_s seconds after the
-    # first sample (all clients together, as the detector does). The first row of each
-    # source is its first counter reading, not a rate (logged as 0), so it is left out,
-    # as the detector leaves it out.
+    base_s, mult, floor = cfg["baseline_s"], cfg["sigma_mult"], cfg["floor_pps"]  
     t0 = sm.t.min()
     rates = sm[sm.duplicated("src", keep="first")]
     base = rates[(rates.t - t0) <= base_s].pps
