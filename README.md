@@ -412,7 +412,7 @@ sdn-dos-dm/
 | Majak Aguer | `majakmayolyuotaguer-ui` | [majakmayolyuot.aguer@ontariotechu.net] | Topology and Environment Lead: Mininet topology, VM build, Open vSwitch configuration, repository setup |
 | Vignesh Ganesan | `vigneshganesan142` | [vigneshganesan142] | Monitoring and Baseline Lead: forwarding module, flow-statistics collector, baseline, CSV logger |
 | Mangesh Bhattacharya | `Mangesh-Bhattacharya` | mangesh.bhattacharya@ontariotechu.net | Detection and Mitigation Lead: detector, drop-rule installer, barrier, unblock logic |
-| Ali Aldhalimi | `Fristali` | [Fristali] | Testing, Measurement and Integration Lead: traffic and flood scripts, test matrix, analysis, demo script |
+| Ali Aldhalimi | `Fristali` | ali.aldhalimi@ontariotechu.net| Testing, Measurement and Integration Lead: traffic and flood scripts, test matrix, analysis, demo script |
 
 In practice, all implementation, VM builds, testing, evidence collection and documentation in this repository were
 carried out by Mangesh Bhattacharya, across every role above. The commit history reflects this.
