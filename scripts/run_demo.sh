@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# One command demo: controller + topology + scenario. Run from the repo root with sudo.
-#   sudo ./scripts/run_demo.sh [baseline|single|dual|triple|mixed|spoof|custom] [kernel|user] [A|B]
-# The topology profile defaults to A, and to B automatically for the triple scenario.
-# Env: ATTACKERS, STAGGER_S, SEED, SPOOF (see scripts/scenario.py)
-#      GUI=1  also start the read-only live dashboard (controller/dashboard.py) on
-#             http://127.0.0.1:8080/ (GUI_HOST / GUI_PORT to change; 0.0.0.0 only on a host-only network)
+
 set -euo pipefail
 SCEN=${1:-single}; DP=${2:-kernel}; PROF=${3:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
@@ -23,10 +18,6 @@ case "$PROF" in
   *) echo "profile must be A or B"; exit 1 ;;
 esac
 
-# Controller runtime. Ryu is the project's controller (course requirement), so
-# ryu-manager is always used when present. setup_lab.py installs Ryu 4.34 in
-# /opt/ryu-env (Python 3.9) and links /usr/local/bin/ryu-manager.
-# os-ken is kept only as a development fallback and prints a warning.
 if command -v ryu-manager >/dev/null 2>&1; then
   MGR=(ryu-manager)
 elif [ -x /opt/ryu-env/bin/ryu-manager ]; then
