@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# VM-A sdn-lab: Mininet, Open vSwitch, traffic tools and the controller runtime.
-# Works on Ubuntu 26.04 LTS (the team default) and on 22.04 (VM-C fallback).
+
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -17,8 +16,6 @@ bash "$(dirname "$0")/install_ryu.sh" 2>/dev/null || bash /home/vagrant/sdn-dos-
 
 systemctl enable --now openvswitch-switch
 
-# tc qdiscs are what enforce the 10 Mbit/s links; on cloud and minimal images the
-# scheduler modules live in a separate package and the links silently stay unshaped.
 apt-get install -y "linux-modules-extra-$(uname -r)" 2>/dev/null || \
   echo "note: linux-modules-extra not available for $(uname -r); check 'tc qdisc show' after the first run"
 
