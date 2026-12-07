@@ -1,33 +1,5 @@
 #!/usr/bin/env python3
-"""Build and verify the Topic 7 lab on a fresh Ubuntu VM.
 
-Every member runs this once on VM-A, then pastes the printed version table into
-the Software sheet of the tracker (workbook tasks 2 and 3).
-
-    sudo python3 scripts/setup_lab.py              # install, then verify
-    python3 scripts/setup_lab.py --check           # verify only, no root needed
-    sudo python3 scripts/setup_lab.py --no-ryu     # development only: os-ken instead of Ryu
-
-What it installs
-    mininet, openvswitch-switch, hping3, iperf, iperf3, tcpdump, tshark,
-    python3-yaml, python3-pandas, python3-matplotlib, python3-pytest, git
-    plus the controller runtime, Ryu 4.34 (the course requires Ryu):
-      Ryu is unmaintained and does not build on Python 3.10 or newer, and every
-      current Ubuntu ships a newer Python. So on every release (22.04, 24.04,
-      26.04) the script installs a private CPython 3.9 with uv into
-      /opt/uv-python, builds Ryu 4.34 with the pinned eventlet 0.30.2 and
-      setuptools<58 in /opt/ryu-env, and links /usr/local/bin/ryu-manager.
-      The system Python is not touched. --no-ryu installs os-ken instead,
-      for development only; controller/dos_guard.py imports either library.
-
-What it verifies
-    the tools are on PATH, Open vSwitch is running and speaks OpenFlow 1.3, the
-    controller library imports, the OVS kernel datapath is usable (and tells you
-    to pass --datapath user if it is not), the tc scheduler modules needed for
-    the 10 Mbit/s links are present, and both topology files load.
-
-Nothing here touches any network outside the VM.
-"""
 import argparse
 import os
 import platform
@@ -196,9 +168,6 @@ def verify():
     record(rc == 0, "openvswitch-switch running",
            "" if rc == 0 else "start it with: sudo systemctl start openvswitch-switch")
 
-    # OpenFlow 1.3 support, which the design requires. ovs-ofctl reports a
-    # range as "OpenFlow versions 0x1:0x6", meaning OF1.0 through OF1.5;
-    # OF1.3 is wire version 0x4, so the test is whether 4 falls in the range.
     _, out = sh(["ovs-ofctl", "--version"], check=False, quiet=True)
     m = re.search(r"OpenFlow versions\s+0x([0-9a-f]+):0x([0-9a-f]+)", out, re.I)
     if m:
@@ -245,7 +214,6 @@ def verify():
                  check=False, quiet=True)
     record(rc == 0, "unit tests", out.splitlines()[-1][:70] if out else "")
 
-
 def version_table():
     """The table to paste into the Software sheet of the tracker."""
     rows = [("Ubuntu", release()[0]), ("Python", platform.python_version()),
@@ -273,7 +241,6 @@ def version_table():
     with open(out_path, "w") as f:
         f.write(body + "\n")
     print(f"\nAlso written to {out_path}")
-
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
