@@ -10,7 +10,7 @@
   <img alt="Ryu" src="https://img.shields.io/badge/Controller-Ryu%204.34-E95420?style=for-the-badge">
   <img alt="OpenFlow" src="https://img.shields.io/badge/OpenFlow-1.3-0A7BBB?style=for-the-badge">
   <img alt="Mininet" src="https://img.shields.io/badge/Emulation-Mininet%20%2B%20Open%20vSwitch-2E7D32?style=for-the-badge">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-22%20passing-3FB950?style=for-the-badge&logo=pytest&logoColor=white">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-27%20passing-3FB950?style=for-the-badge&logo=pytest&logoColor=white">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge"></a>
 </p>
 
