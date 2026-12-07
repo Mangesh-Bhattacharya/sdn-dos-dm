@@ -364,8 +364,6 @@ spoofing escalation run (`20261205_184652_A_single`, the `single` scenario with 
 | The attack source must not be fixed; mitigation must not be fixed per source | Attacker set and order are run-time inputs (`ATTACKERS`, `SEED`, `STAGGER_S`). The detector treats every source the same; the drop rule is built from whichever address it flags. Only the target is excluded. | `config/dos_guard.yaml` (`protected`), `scripts/scenario.py`, `tests/test_detector.py` |
 | AI usage not captured | Every AI use is recorded, one row per use. | [`docs/AI_USAGE_LOG.md`](docs/AI_USAGE_LOG.md) |
 
-Compliance with the course instructions is tracked in [`docs/INSTRUCTIONS_COMPLIANCE.md`](docs/INSTRUCTIONS_COMPLIANCE.md).
-
 ## 13. Limitations and Future Work
 
 **Known limitations (stated up front):**
@@ -398,7 +396,7 @@ sdn-dos-dm/
 ├── analysis/               analyze.py, report_numbers.py
 ├── tests/                  detector, analysis, topology consistency, dashboard safety
 ├── vm/                     Vagrantfile, provisioning scripts, Ryu installer
-├── docs/                   setup guide, compliance, AI usage log, figures
+├── docs/                   setup guide, AI usage log, figures
 └── results/                one folder per run (CSV logs, pcap, plots); not committed
 ```
 
