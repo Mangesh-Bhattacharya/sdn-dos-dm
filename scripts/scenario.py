@@ -1,29 +1,5 @@
-"""Scenario runner executed inside Mininet (see run_demo.sh).
-
-The attacker, client and target hosts are read from the topology file's role
-fields, so the same script runs on topology A (two attackers) and topology B
-(three attackers, two clients) without any host name hard-coded here.
-
-Env: SCEN, BASE_S (default 35), ATK_S (default 40), OUT, TOPO
-     ATTACKERS  comma list of hosts in firing order, e.g. h3,h2 (any host except the target,
-                clients included), or "random" to draw them with SEED. Default: topology roles.
-     STAGGER_S  seconds between successive attackers starting (default 0).
-Only the target is fixed. The attacker set and order are inputs, never assumptions.
-Scenarios:
-  baseline  : clients -> target only, no attack (test 3, design T-01)
-  single    : first attacker floods the target
-  dual      : first two attackers flood the target (design T-04)
-  triple    : every attacker in the topology floods at once (test 8, topology B)
-  mixed     : dual flood with a light client iperf running through it (collateral damage)
-  custom    : exactly the hosts named in ATTACKERS
-  spoof     : one attacker floods with random spoofed source addresses (hping3 --rand-source).
-              Per-source detection cannot see it; the controller's Packet-In-rate detector
-              blocks the attacker's ingress port instead. Set SPOOF=1 to spoof in any scenario.
-"""
 import os, random, shutil, subprocess, sys, time, json
 
-# This file is exec'd by build_topology.py, so __file__ may be absent; the repo
-# root is one level up from this script either way.
 _HERE = os.path.dirname(os.path.abspath(globals().get("__file__", "scripts/scenario.py")))
 _ROOT = os.path.abspath(os.path.join(_HERE, ".."))
 sys.path.insert(0, os.path.join(_ROOT, "topology"))
@@ -34,11 +10,8 @@ BASE = int(os.environ.get("BASE_S", "35"))
 ATK = int(os.environ.get("ATK_S", "40"))
 OUT = os.environ.get("OUT", "results")
 
-# build_topology puts the parsed topology in this namespace; fall back to the
-# file so the script can also be run against a network built another way.
 CFG = globals().get("TOPOLOGY") or load(
     os.environ.get("TOPO", os.path.join(_ROOT, "topology", "topic7.yaml")))
-
 
 def run(net):
     attackers = [net.get(n) for n in hosts_by_role(CFG, "attacker")]
