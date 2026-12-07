@@ -11,7 +11,7 @@ Each requirement in the course document "MITS 5200G Final Project Instructions" 
 | 5 | External controller, written in a language suited to it | `controller/dos_guard.py`, a Ryu 4.34 application in Python, started with `ryu-manager` | Done |
 | 6 | Run-time environment that shows the objective in action | `scripts/run_demo.sh` scenarios baseline, single, dual, mixed, triple, custom | Done on Ryu 4.34 on the Ubuntu 26.04.1 LTS VM, kernel OVS (README Section 11.3) |
 | 7 | Traffic generation with iperf or Linux tools | iperf, ping, hping3 in `scripts/scenario.py` | Done |
-| 8 | Group deliverable 1: design document with topologies, controller, external applications, test plan | `docs/Team7_Topic7_High_Level_Design_Rev2.docx` (Revision 2); topology files `topology/*.yaml` | Done. Revision 1 scored 4/10: see the feedback table below |
+| 8 | Group deliverable 1: design document with topologies, controller, external applications, test plan | Design document (Revision 2); topology files `topology/*.yaml` | Done. Revision 1 scored 4/10: see the feedback table below |
 | 9 | Group deliverable 2: topology files and script code, without the Mininet VM | This repository (no VM image committed) | Done |
 | 10 | Group deliverable 3: PowerPoint for presentation day | Team task, not in this repository | Open |
 | 11 | AI Usage Log as a separate file | `docs/AI_USAGE_LOG.md` (and the AI Log sheet in the tracker) | Partial: each member must complete their own entries |

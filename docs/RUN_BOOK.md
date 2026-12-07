@@ -22,7 +22,7 @@ for each VM; this document is the order to do things in and what each step is fo
 |---|---|---|---|---|
 | 1 | High-level design document, Revision 2 | Group | Team | Submitted. Revision 1 scored 4 of 10; see the feedback table in `docs/INSTRUCTIONS_COMPLIANCE.md` |
 | 2 | Topology files and script code, no VM image | Group | Mangesh | In this repository. Tag `v1.0-demo` at code freeze |
-| 3 | Presentation slides | Group | Team | **Not started.** Nobody owns this yet |
+| 3 | Presentation slides | Group | Vignesh Ganesan, Mangesh Bhattacharya | Completed (`slides/Team7_SDN_Project_Group.pptx`) |
 | 4 | Individual report, sections a to e | Individual | Each member | Each member writes their own, no AI |
 | 5 | AI Usage Log | Individual rows | Each member | `docs/AI_USAGE_LOG.md` has one row; everyone else's are missing |
 | 6 | Live demo and Q and A | Group | Team | Rehearse from the `demo-ready` snapshot |
@@ -30,7 +30,7 @@ for each VM; this document is the order to do things in and what each step is fo
 Before you spend an evening on anything else, settle these three. They cost marks and none of
 them is a technical problem:
 
-1. **Nobody owns the slides.** Assign them today.
+1. **Slides: completed.** Owned by Vignesh Ganesan and Mangesh Bhattacharya (`slides/Team7_SDN_Project_Group.pptx`).
 2. **The AI Usage Log is nearly empty.** The instructor already deducted for an incomplete AI
    statement once. Every member writes their own rows, with the verbatim prompt, what they kept,
    and how they checked it. This is the cheapest mark on the list and the one already proven to
@@ -240,8 +240,7 @@ evidence for:
    reads as untested, and the Q and A will find them anyway.
 
 Individual reports are written by each member personally, without AI, from their own runs and
-screenshots. `docs/INTERIM_REPORT_MANGESH.md` is a factual working draft of what was built, for checking
-details against. It is not report prose and must not be submitted or lightly reworded.
+screenshots.
 
 ---
 
