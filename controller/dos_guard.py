@@ -1,28 +1,11 @@
-"""dos_guard: SDN DoS detection and mitigation app for the Ryu controller (OpenFlow 1.3).
-
-Modules (per the Topic 7 design, Rev. 2 architecture): Forwarding, Statistics,
-Detector, Mitigator, Logger. Statistics are collected on the switch (per-flow
-counters) and polled by the controller every poll_interval_s; data packets never
-pass through the controller, only the first packet of an unknown flow.
-
-Spoofed sources: a flood with random source addresses looks like thousands of new
-flows, so per-source counters stay tiny. Every new flow costs one Packet-In, so a
-second Detector watches the Packet-In rate per ingress switch port; a port above
-its threshold for k samples gets a port drop rule. An OpenFlow meter on the
-table-miss rule caps Packet-Ins at pin_meter_pps, so the controller itself
-cannot be flooded while that happens.
-
-Run:  ryu-manager --ofp-tcp-listen-port 6653 controller/dos_guard.py
-      (or sudo ./scripts/run_demo.sh <scenario>, which does this for you)
-Config: config/dos_guard.yaml (override path with DOS_GUARD_CONFIG).
-The os_ken import below is a development fallback only; the demo runs on Ryu 4.34.
+"""
+SDN DoS detection and mitigation app for the Ryu controller (OpenFlow 1.3).
 """
 import copy
 import csv
 import os
 import time
 from collections import deque
-
 import yaml
 
 try:
@@ -90,15 +73,12 @@ class Logger:
         self.ew = csv.writer(self._e)
         self.sw.writerow(["t", "src", "packets", "pps", "threshold"])
         self.ew.writerow(["t", "event", "src", "detail"])
-        # in-memory copy of the event log (without the per-second port_stats rows) for snapshot()
         self.recent = deque(maxlen=2000)
 
     def sample(self, t, src, pkts, pps, thr):
         self.sw.writerow([f"{t:.3f}", src, pkts, f"{pps:.1f}", "" if thr is None else f"{thr:.1f}"])
         self._s.flush()
 
-    # Events also go to the terminal so a live demo shows detection as it happens.
-    # port_stats is logged every second and stays in the CSV only.
     _COLOUR = {"detected": "33", "port_detected": "33", "drop_sent": "31", "port_drop_sent": "31",
                "drop_confirmed": "1;31", "port_drop_confirmed": "1;31", "drop_expired": "32",
                "port_drop_expired": "32", "baseline_learned": "36", "of_error": "35"}
@@ -113,9 +93,7 @@ class Logger:
             line = f"[dos_guard {t:7.2f}s] {event.upper():<20} {src:<12} {detail}"
             print(f"\033[{c}m{line}\033[0m" if tty else line, flush=True)
 
-
 _Base = getattr(app_manager, "RyuApp", None) or getattr(app_manager, "OSKenApp")
-
 
 class DosGuard(_Base):
     OFP_VERSIONS = [ofproto_v1_3.OFP_VERSION]
@@ -186,10 +164,7 @@ class DosGuard(_Base):
         ofp = dp.ofproto
         self.log.event(self.now() - self.t0, "of_error", detail=f"type={msg.type} code={msg.code}")
         if msg.type == ofp.OFPET_METER_MOD_FAILED and msg.code == ofp.OFPMMFC_METER_EXISTS:
-            # The controller was restarted while the switch kept running, so meter 1 from
-            # the previous run is still there: overwrite it with this run's rate and keep
-            # the metered table-miss (falling back to unmetered here would let a flood
-            # of Packet-Ins swamp the controller).
+
             p = dp.ofproto_parser
             band = p.OFPMeterBandDrop(rate=int(self.cfg["pin_meter_pps"]), burst_size=0)
             dp.send_msg(p.OFPMeterMod(dp, command=ofp.OFPMC_MODIFY, flags=ofp.OFPMF_PKTPS,
@@ -241,8 +216,7 @@ class DosGuard(_Base):
         out = table.get(eth.dst, ofp.OFPP_FLOOD)
         actions = [p.OFPActionOutput(out)]
         if out != ofp.OFPP_FLOOD and ip is not None and ip.src not in self.blocked:
-            # Per-source forward entry (IPv4 pair) so the Statistics module has per-source counters.
-            # Non-IP frames (ARP) are only packet-out, never cached, so IP always reaches this path first.
+
             match = p.OFPMatch(in_port=in_port, eth_type=0x0800,
                                ipv4_src=ip.src, ipv4_dst=ip.dst)
             self._add_flow(dp, self.cfg["prio_fwd"], match, actions, idle_timeout=30)
@@ -463,7 +437,6 @@ class DosGuard(_Base):
         self._prev_pkts.pop(src, None)
         self.log.event(self.now() - self.t0, "drop_expired", src,
                        f"dropped_pkts={msg.packet_count}")
-
 
 def ip_blocked(pkt, blocked):
     for proto in pkt.protocols:
