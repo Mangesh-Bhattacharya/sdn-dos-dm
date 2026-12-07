@@ -1,8 +1,3 @@
-"""The live dashboard must be read only: it may look at the controller, never steer it.
-
-These tests run without Ryu installed: the controller module is loaded against small
-stand-ins for the Ryu packages, and fed flow-statistics replies by hand.
-"""
 import ast
 import copy
 import importlib.util
