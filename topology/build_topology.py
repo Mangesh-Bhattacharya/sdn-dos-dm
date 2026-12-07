@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""Build a Topic 7 Mininet topology from a YAML file.
 
-  python3 topology/build_topology.py --validate                   (no Mininet needed)
-  sudo python3 topology/build_topology.py                          (Mininet CLI, topology A)
-  sudo python3 topology/build_topology.py --config topology/topic7_b.yaml
-  sudo python3 topology/build_topology.py --script scripts/scenario.py
-
-Two profiles are allowed and nothing else:
-  A  the design topology: 4 hosts, h1 client, h2+h3 attackers, h4 target.
-  B  the scale-out topology for the three-attacker tests: adds h5 (attacker)
-     and h6 (second client). h1..h4 keep the same addresses and roles as A so
-     results from the two topologies stay comparable.
-
-The loader refuses any file whose hosts drift from these tables, and the host
-addresses are re-checked against Mininet after the network starts.
-"""
 import argparse, os, sys
 import yaml
 
