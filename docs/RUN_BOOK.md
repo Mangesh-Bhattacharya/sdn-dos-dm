@@ -24,7 +24,7 @@ for each VM; this document is the order to do things in and what each step is fo
 | 2 | Topology files and script code, no VM image | Group | Mangesh | In this repository. Tag `v1.0-demo` at code freeze |
 | 3 | Presentation slides | Group | Vignesh Ganesan, Mangesh Bhattacharya | Completed (`slides/Team7_SDN_Project_Group.pptx`) |
 | 4 | Individual report, sections a to e | Individual | Each member | Each member writes their own, no AI |
-| 5 | AI Usage Log | Individual rows | Each member | `docs/AI_USAGE_LOG.md` has one row; everyone else's are missing |
+| 5 | AI Usage Log | Individual rows | Each member | `docs/AI_USAGE_LOG.md` has two rows |
 | 6 | Live demo and Q and A | Group | Team | Rehearse from the `demo-ready` snapshot |
 
 Before you spend an evening on anything else, settle these three. They cost marks and none of
