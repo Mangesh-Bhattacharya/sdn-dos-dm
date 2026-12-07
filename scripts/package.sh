@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build the group deliverable: topology files and script code, without any VM image.
-# Usage: ./scripts/package.sh   -> writes team7-sdn-dos-dm.zip in the repository root
+
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=team7-sdn-dos-dm.zip
