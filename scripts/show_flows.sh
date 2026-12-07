@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# Live flow table of s1 (OpenFlow 1.3), one compact line per rule, refreshed every second.
-# A plain loop instead of `watch`: watch mangles the output in some terminals (Windows Terminal/WSL).
-#   110  in_port=N            -> drop   spoofed-source flood: whole port blocked
-#   100  nw_src=10.0.0.X      -> drop   one attacking source blocked
-#    10  in_port,src,dst      -> output normal forwarding, one rule per pair
-#     0  (table-miss)         -> meter:1,CONTROLLER (Packet-Ins capped by the meter)
-# Run with sudo, or after `sudo -v`. Ctrl+C to stop.
+
 SW=${1:-s1}
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
 while true; do
