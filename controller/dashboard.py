@@ -1,21 +1,3 @@
-"""dashboard: optional live web GUI for dos_guard (a second Ryu application, read only).
-
-Run in the same ryu-manager as dos_guard.py, which starts Ryu's built-in web server:
-
-    sudo ryu-manager --ofp-tcp-listen-port 6653 --wsapi-host 127.0.0.1 \
-        controller/dos_guard.py controller/dashboard.py
-    # open http://127.0.0.1:8080/
-
-or:  sudo GUI=1 ./scripts/run_demo.sh <scenario>
-
-Routes (GET only):
-    /            the page (controller/web/dashboard.html, no external libraries)
-    /api/state   DosGuard.snapshot() plus the run's ground truth (attackers.json)
-
-Read only by design: this app calls DosGuard.snapshot() and reads two files from the
-run directory. It never sends an OpenFlow message, so it cannot change detection or
-mitigation. tests/test_dashboard.py enforces this.
-"""
 import json
 import os
 
@@ -35,7 +17,7 @@ _Base = getattr(app_manager, "RyuApp", None) or getattr(app_manager, "OSKenApp")
 
 
 def ground_truth(log_dir, epoch):
-    """Planned attackers and attack start of a scripted run, if the run wrote them."""
+    """Planned attackers and attack beginning of a scripted run, if the run wrote them."""
     out = {"available": False}
     pj = os.path.join(log_dir or "", "attackers.json")
     if not os.path.exists(pj):
