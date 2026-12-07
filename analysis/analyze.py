@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""Per-run results: detection time, time to confirmed drop, false blocks, client loss.
 
-usage: analyze.py <results_dir>      (writes summary.json and pps.png in that directory)
-
-Definitions (use the same ones in the report):
-  attack_t        attack_start.txt (wall clock) minus the controller's start epoch
-                  logged in events.csv, so both are on the controller's clock.
-  detection time  first drop_sent for an attacker minus attack_t.
-  barrier delay   drop_sent to drop_confirmed (barrier reply), in ms.
-  false block     drop_sent for a source that was not an attacker in this run (from
-                  attackers.json; older runs fall back to the protected list).
-  client loss     packet loss reported by each client's ping output.
-  port block      spoofed-source defence: port_drop_sent for an ingress port whose
-                  Packet-In rate stayed above its threshold. Detection time is measured
-                  the same way; it is a false block if no attacker is on that port
-                  (switch_port in attackers.json).
-  pcap check      from target.pcap (tcpdump on the switch port facing the target,
-                  outside the controller): packets from each attacker that reached
-                  the target before, and after, its drop rule was confirmed. A working
-                  drop rule gives 0 (or only packets already in flight) after.
-"""
 import json, os, re, shutil, subprocess, sys
 import pandas as pd
 import yaml
