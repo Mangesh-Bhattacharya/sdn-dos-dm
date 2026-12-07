@@ -278,9 +278,6 @@ mininet> h3 ping -c 3 10.0.0.4                                 # 100% loss: the 
 mininet> h2 hping3 -S -p 80 --flood --rand-source 10.0.0.4 &   # spoofed: PORT_DETECTED, PORT_DROP_CONFIRMED
 ```
 
-The end-to-end order of work (VMs, evidence runs, screenshots, report mapping) is
-[`docs/RUN_BOOK.md`](docs/RUN_BOOK.md).
-
 ## 10. Live Dashboard
 
 [`controller/dashboard.py`](controller/dashboard.py) is a second Ryu application that runs in the same
@@ -401,7 +398,7 @@ sdn-dos-dm/
 ├── analysis/               analyze.py, report_numbers.py
 ├── tests/                  detector, analysis, topology consistency, dashboard safety
 ├── vm/                     Vagrantfile, provisioning scripts, Ryu installer
-├── docs/                   setup guide, run book, demo-day sheet, compliance, AI usage log, figures
+├── docs/                   setup guide, compliance, AI usage log, figures
 └── results/                one folder per run (CSV logs, pcap, plots); not committed
 ```
 
