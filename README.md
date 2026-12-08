@@ -362,7 +362,7 @@ spoofing escalation run (`20261205_184652_A_single`, the `single` scenario with 
 | Where are statistics collected? Is all traffic sent to the controller? | On the switch. Each forward rule (priority 10, one per source and destination pair) keeps its own counter; the controller polls counters every second, never packets. Only the first packet of an unknown flow reaches the controller, and an OpenFlow meter caps those at 1000/s. | `_features`, `_packet_in`, `_monitor`, `_flow_stats`, `_detect_port` in `controller/dos_guard.py` |
 | How are tcpdump, Wireshark, pandas and matplotlib integrated? | Deliberately outside the control loop. `scenario.py` writes `target.pcap` (opened in Wireshark as ground truth); `run_demo.sh` runs `analysis/analyze.py` after every run for detection time, false blocks and `pps.png`. | `scripts/scenario.py`, `scripts/run_demo.sh`, `analysis/analyze.py` |
 | The attack source must not be fixed; mitigation must not be fixed per source | Attacker set and order are run-time inputs (`ATTACKERS`, `SEED`, `STAGGER_S`). The detector treats every source the same; the drop rule is built from whichever address it flags. Only the target is excluded. | `config/dos_guard.yaml` (`protected`), `scripts/scenario.py`, `tests/test_detector.py` |
-| AI usage not captured | Every AI use is recorded, one row per use. | [`docs/AI_USAGE_LOG.md`](docs/AI_USAGE_LOG.md) |
+| AI usage not captured | Only two AI usage are recorded. | [`docs/AI_USAGE_LOG.md`](docs/AI_USAGE_LOG.md) |
 
 ## 13. Limitations and Future Work
 
