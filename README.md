@@ -11,7 +11,7 @@
   <img alt="OpenFlow" src="https://img.shields.io/badge/OpenFlow-1.3-0A7BBB?style=for-the-badge">
   <img alt="Mininet" src="https://img.shields.io/badge/Emulation-Mininet%20%2B%20Open%20vSwitch-2E7D32?style=for-the-badge">
   <img alt="Tests" src="https://img.shields.io/badge/tests-27%20passing-3FB950?style=for-the-badge&logo=pytest&logoColor=white">
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge"></a>
+  <a href="LICENSE.md"><img alt="License" src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -441,4 +441,4 @@ debugging assistance used in preparing individual reports is disclosed directly 
 
 ## 18. License
 
-Released under the [MIT License](LICENSE). Copyright (c) 2026 Mangesh Bhattacharya.
+Released under the [MIT License](LICENSE.md). Copyright (c) 2026 Mangesh Bhattacharya.
